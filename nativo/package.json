@@ -1,7 +1,7 @@
 {
   "name": "florest-inventario",
   "productName": "Florest Inventário",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Florest · Inventário Florestal 100%",
   "author": "Florest",
   "main": "electron/main.js",

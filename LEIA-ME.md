@@ -56,3 +56,17 @@ Na aba **Projeto** escolha **PMFS** ou **PEF** e informe a área (AMF no PMFS, �
 **Exportar**
 - Planilha SIMLAM (.xlsx) no mesmo modelo da PARCELA PERMANENTE.xlsx aprovada: abas COORDENADAS e AMOSTRAS (FAIXA, PLAQUETA, COD_ESP, NOME_POP, CAP, DAP, ALTURA, VSC, VCC).
 - PEF: relatório estatístico (.xlsx), com o quadro por parcela.
+
+## Espécies ameaçadas, proibidas de corte e porta-sementes
+- **Proibidas de corte (marcação automática):** espécies CR e EN da Portaria MMA 148/2022, castanheira e seringueira (Decreto 5.975/2006) e as marcadas como protegidas no projeto. Ao escolher a espécie, o app já seleciona a categoria "Proibida de corte" e não deixa salvar como Corte.
+- **Vulneráveis (VU):** recebem um selo laranja. O corte é permitido, mas com a regra de porta-sementes mais rígida.
+- **Porta-sementes:** a aba Árvores mostra, por UPA e espécie, quantas são necessárias e quantas faltam. A regra geral é 10% de (corte + PS) e no mínimo 3 árv./100 ha (Resolução CONAMA 406/2009). Para VU, 15% e 4 árv./100 ha.
+- **Densidade:** espécie com menos de 0,05 árv./ha na UPA aparece como "não abater", como na planilha DIAGNÓSTICO.
+- Todos os limites são ajustáveis no projeto. Informe a área de cada UPA na aba Projeto.
+
+## Arquivos para SEMA e SIMLAM (aba Exportar)
+- ArquivoInventario.csv: no modelo ModeloInventarioFlorestal.csv do SIMLAM.
+- Shapefile INVENTARIO (.zip): pontos em SIRGAS 2000 / UTM, com as mesmas colunas do INVENTARIO.SHP da SEMA.
+- Diagnóstico de porta-sementes e densidade (.xlsx).
+- Planilha primitiva (.xlsx).
+- Parcelas no modelo SIMLAM (.xlsx).

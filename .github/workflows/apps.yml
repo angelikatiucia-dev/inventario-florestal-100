@@ -34,11 +34,7 @@ jobs:
           sed -i 's#</manifest>#    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.location.gps" android:required="false" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n</manifest>#' $M
           R=android/app/src/main/res
           rm -rf $R/mipmap-anydpi-v26
-          for par in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
-            d=${par%%:*}; s=${par##*:}
-            convert build/icon.png -resize ${s}x${s} $R/mipmap-$d/ic_launcher.png
-            convert build/icon.png -resize ${s}x${s} $R/mipmap-$d/ic_launcher_round.png
-          done
+          cp -r build/android-icons/* $R/
           V=$(node -p "require('./package.json').version")
           sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"$V\"/" android/app/build.gradle
           grep -n "versionCode\|versionName" android/app/build.gradle

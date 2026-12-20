@@ -18,6 +18,7 @@ const PROJETO_PADRAO = () => ({
   faixas: [],               // {upa, ut, faixa, e0, n0, azimute, comprimento}
   especies: ESPECIES_PADRAO,
   ...PARCELA_PADRAO(),
+  ...REGRAS_PADRAO(),
 });
 
 const S = { projeto: null, arvores: [], cubagens: [], referencias: [], rascunho: null, trilhas: [], fotosMapa: [], parcelas: [], amostras: [], parcelaAtual: null, mapa: null, sessao: { upa: 1, ut: 1, faixa: 1, equipe: '' }, editando: null, gps: null, gpsWatch: null };
@@ -163,7 +164,11 @@ function validar(a, novo) {
   if (!a.qf) erros.push('Informe a qualidade de fuste.');
   if (!a.sf) erros.push('Informe a sanidade.');
   if (e && r.dap != null) {
-    if (e.protegida && a.categoria === 'Corte') erros.push(`${e.nome} é espécie protegida: não pode ser corte.`);
+    const st = statusEspecie(e);
+    if (st.proibida && a.categoria === 'Corte') erros.push(`${e.nome}: ${st.motivo} Marque "Proibida de corte".`);
+    else if (st.proibida && a.categoria !== 'Proibida de corte') alertas.push(`${e.nome}: ${st.motivo} O certo é a categoria "Proibida de corte".`);
+    if (st.vulneravel && a.categoria === 'Corte') alertas.push(`${e.nome} é vulnerável (VU): deixe ${P.psPctVU}% como porta-sementes e no mínimo ${P.psPor100haVU} árv./100 ha.`);
+    if (a.categoria === 'Corte') { const l = analisePortaSementes(a.upa).find(x => String(x.codEsp) === String(a.codEsp)); if (l && !l.densOk) alertas.push(`${e.nome} tem ${br(l.dens, 3)} árv./ha na UPA (mínimo ${br(P.densMinCorte, 2)}): não pode ser abatida.`); }
     if (a.categoria === 'Corte' && r.dap < e.dmc) erros.push(`DAP ${br(r.dap, 1)} cm abaixo do DMC de ${e.dmc} cm para ${e.nome}.`);
     if ((a.categoria === 'Remanescente' || a.categoria === 'Porta Sementes') && r.dap < e.dmc - 15)
       alertas.push(`DAP ${br(r.dap, 1)} cm abaixo do DMM (${e.dmc - 15} cm).`);
@@ -206,6 +211,7 @@ function telaColeta() {
     <label>Espécie<input id="c-esp" autocomplete="off" placeholder="digite o nome ou o código SEMA" value="${a && especie(a.codEsp) ? esc(rotuloEsp(especie(a.codEsp))) : ''}"></label>
     ${a && a.pendenteId ? '<div class="alerta">Espécie a confirmar: a árvore será salva com as fotos e características para identificação.</div>' : ''}
     ${a && (a.fotos?.length || a.caracteres) ? `<div class="dica">Identificação: ${a.fotos?.length || 0} fotos, ${Object.values(a.caracteres || {}).filter(Boolean).length} características.</div>` : ''}
+    <div id="c-esp-info"></div>
     <button id="c-identificar">Não sei a espécie: identificar</button>
     <div class="rotulo">Categoria</div>
     <div class="botoes" id="c-cat">${CATEGORIAS.map(c => `<button data-v="${c.nome}" class="${a && a.categoria === c.nome ? 'sel' : ''}">${c.nome}</button>`).join('')}</div>
@@ -241,7 +247,11 @@ function telaColeta() {
   });
   document.querySelectorAll('#aba-coleta input, #aba-coleta select').forEach(i => i.oninput = atualizar);
   $('#c-salvar').onclick = salvarArvore;
-  ligarBuscaEspecie($('#c-esp'));
+  ligarBuscaEspecie($('#c-esp'), e => {
+    // espécie proibida de corte: já marca a categoria certa
+    if (statusEspecie(e).proibida) { sel('c-cat', 'Proibida de corte'); $('#c-fin').value = categoria('Proibida de corte').finalidade; avisar(statusEspecie(e).motivo, 'erro'); }
+    atualizar();
+  });
   const trocarFotos = fn => { const atual = lerFormulario(); atual.fotos = fn([...(atual.fotos || [])]); if (S.editando) S.editando = atual; else S.rascunho = atual; telaColeta(); };
   $('#c-foto').onchange = async e => { const tipo = $('#c-tipofoto').value, novas = []; for (const f of e.target.files) novas.push({ tipo, img: await reduzirFoto(f) }); trocarFotos(l => l.concat(novas)); };
   document.querySelectorAll('[data-delfotoc]').forEach(b => b.onclick = () => trocarFotos(l => { l.splice(+b.dataset.delfotoc, 1); return l; }));
@@ -270,6 +280,8 @@ function lerFormulario() {
 
 function atualizar() {
   const a = lerFormulario(); const { erros, alertas, r } = validar(a, !S.editando);
+  const eSel = especie(a.codEsp);
+  if ($('#c-esp-info')) $('#c-esp-info').innerHTML = eSel ? `${seloEspecie(eSel)}${resumoEspecieColeta(a.codEsp, a.upa)}` : '';
   $('#c-resultado').innerHTML = `
     <div class="calc">DAP <b>${br(r.dap, 1)}</b> cm · AB <b>${br(r.ab, 4)}</b> m² · VCC <b>${br(r.vcc, 3)}</b> m³ · VSC <b>${br(r.vsc, 3)}</b> m³ <small>(FF ${br(r.ff)})</small></div>
     ${r.calc ? `<div class="calc">UTM ${br(r.calc.E, 1)} E · ${br(r.calc.N, 1)} N</div>` : ''}
@@ -328,7 +340,8 @@ function telaArvores() {
       <td>${a.plaqueta}</td><td>${a.faixa}</td><td>${a.pendenteId ? '<b class="ruim">A confirmar</b>' : esc(especie(a.codEsp)?.nome || a.codEsp)}</td><td>${esc(a.categoria.slice(0, 5))}</td>
       <td>${a.cap}</td><td>${br(a.altura)}</td><td>${br(calcular(a).vcc, 2)}</td>
       <td><button class="link" data-ed="${a.id}">editar</button> <button class="link perigo" data-del="${a.id}">apagar</button></td></tr>`).join('')}</tbody></table>
-    ${lista.length > 300 ? `<p class="dica">Mostrando 300 de ${lista.length}. Use o filtro por faixa.</p>` : ''}`;
+    ${lista.length > 300 ? `<p class="dica">Mostrando 300 de ${lista.length}. Use o filtro por faixa.</p>` : ''}
+    ${htmlPortaSementes()}`;
   $('#a-filtro').onchange = e => { S.filtroFaixa = e.target.value; telaArvores(); };
   $('#aba-arvores tbody').onclick = async ev => {
     const ed = ev.target.dataset.ed, del = ev.target.dataset.del;
@@ -599,6 +612,9 @@ function telaExportar() {
     <button class="grande" id="x-resumo">Resumo por UT (.csv)</button>
     <button class="grande" id="x-cub">Cubagem e fator de forma (.csv)</button>
     <button class="grande" id="x-kmz">Trilhas, árvores e faixas (.kmz)</button>
+    <button class="grande" id="x-shape">Árvores em shapefile — modelo SEMA INVENTARIO (.zip)</button>
+    <button class="grande" id="x-diag">Diagnóstico: porta-sementes e densidade por espécie (.xlsx)</button>
+    <button class="grande" id="x-prim">Planilha primitiva (.xlsx)</button>
     <button class="grande" id="x-parc">${S.projeto.tipoProjeto === 'PMFS' ? 'Parcelas permanentes' : 'Parcelas amostrais'} — planilha SIMLAM (.xlsx)</button>
     ${S.projeto.tipoProjeto === 'PEF' ? '<button class="grande" id="x-estat">Relatório estatístico do inventário amostral (.xlsx)</button>' : ''}
     <h3>Juntar dados das equipes</h3>
@@ -610,7 +626,7 @@ function telaExportar() {
     <button class="perigo" id="x-limpar">Apagar todas as árvores deste aparelho</button>` : ''}`;
   $('#x-inv').onclick = exportarArquivoInventario; $('#x-ficha').onclick = exportarFicha; $('#x-kml').onclick = exportarKml;
   $('#x-resumo').onclick = exportarResumoUt; $('#x-cub').onclick = exportarCubagem; $('#x-kmz').onclick = exportarKmz; $('#x-backup').onclick = exportarBackup;
-  $('#x-parc').onclick = exportarParcelasSimlam; if ($('#x-estat')) $('#x-estat').onclick = exportarEstatistica;
+  $('#x-parc').onclick = exportarParcelasSimlam; $('#x-shape').onclick = exportarShapeSema; $('#x-diag').onclick = exportarDiagnostico; $('#x-prim').onclick = exportarPrimitiva; if ($('#x-estat')) $('#x-estat').onclick = exportarEstatistica;
   $('#x-importar').onchange = async e => { try { avisar(await importarBackup(e.target, $('#x-subst').checked)); telaExportar(); } catch (err) { avisar(err.message, 'erro'); } };
   if ($('#x-limpar')) $('#x-limpar').onclick = async ev => {
     if (!S.confirmaLimpar) { S.confirmaLimpar = true; ev.target.textContent = 'Toque de novo para confirmar (faça o backup antes!)'; return; }
