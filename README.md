@@ -70,3 +70,18 @@ Na aba **Projeto** escolha **PMFS** ou **PEF** e informe a área (AMF no PMFS, �
 - Diagnóstico de porta-sementes e densidade (.xlsx).
 - Planilha primitiva (.xlsx).
 - Parcelas no modelo SIMLAM (.xlsx).
+
+## Pós-inventário (aba nova na versão 1.0.11, só para administrador)
+Depois do levantamento 100%, a aba **Pós-inventário** faz o processamento, preenche os termos de referência e organiza os arquivos para o protocolo no SIMLAM.
+
+**Dados:** as árvores coletadas no app ou um **ArquivoInventario.csv** no modelo do importador do SIMLAM feito em outro programa. Escolha a UPA, informe a área líquida e o ciclo de corte. A área de cada UT é opcional e serve para conferir a intensidade por UT.
+
+**Processamento (TR 02 SUGF, Formulário II):** nº de árvores e área basal por categoria, CAP de corte e de porta-semente, intensidade em área basal, volume de corte com e sem casca (total e por ha), estoque futuro = volume remanescente (m³/ha) + ciclo × 0,86, resíduo sem vistoria = 0,5 st × VCC de corte (como no Anexo II aprovado). Conferido com os Quadros de A a H aprovados da Faz. São Paulo (mesmos valores).
+
+**Conferência antes do protocolo:** plaquetas repetidas, corte abaixo do DMC, espécie proibida marcada para corte, intensidade acima de 30 m³/ha (UPA e UT), porta-sementes por espécie (10% e 3 árv./100 ha), espécies com até 3 árv./100 ha marcadas para corte, DMM das remanescentes, nome científico incompleto, árvores sem coordenada e infraestrutura acima de 2% da UPA.
+
+**Termos de referência (Word editável):** 02. Formulário II, roteiro do POA; 03. anexo de resíduos florestais; 04. Quadros de A a H (também em .xlsx); 05. quadros de volume de toras por UT. Os números do inventário entram sozinhos; o que o app não sabe sai em amarelo como PREENCHER. Os dados do proprietário, do detentor e da RT ficam salvos no projeto.
+
+**Pacote para o protocolo (.zip):** `00_LEIA-ME_CHECKLIST.txt`, `WORD/` (documentos 02 a 05), `SIMLAM/` (ArquivoInventario.csv, quadros, diagnóstico, planilha primitiva, parcelas permanentes), `MAPA DIGITAL/` (shapefile INVENTARIO em SIRGAS 2000), `INFRAESTRUTURA/` (do Planejamento, no computador) e `PROTOCOLO/` com o lugar de cada documento que vem de fora (requerimento, ART, contrato, documentos pessoais, mapas).
+
+O app não assina nem protocola: a RT revisa os .docx, salva em PDF numerado, assina (.p7s) e protocola no SIMLAM/e-SAC.

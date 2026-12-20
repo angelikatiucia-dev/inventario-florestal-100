@@ -137,6 +137,8 @@ function mostrarUsuarioNoTopo() {
   document.querySelector('nav button[data-aba="projeto"]').hidden = !ehAdmin;
   // Planejamento: só no programa de computador (Windows e Mac) e para administrador
   document.querySelector('nav button[data-aba="planejamento"]').hidden = !(ehAdmin && window.florestDesktop);
+  // Pós-inventário: administrador (melhor no computador, mas funciona em qualquer aparelho)
+  document.querySelector('nav button[data-aba="posinventario"]').hidden = !ehAdmin;
 }
 
 // Seção de usuários (só administrador) — fica no topo da aba Projeto.

@@ -262,9 +262,9 @@ const gmsSimlam = (v, eixo) => { // 56°3'16,178"W
   return `${g}°${m}'${s.toFixed(3).replace('.', ',')}"${eixo === 'lat' ? (v < 0 ? 'S' : 'N') : (v < 0 ? 'W' : 'E')}`;
 };
 
-function exportarParcelasSimlam() {
+function exportarParcelasSimlam(soGerar) {
   const P = S.projeto, ps = [...S.parcelas].sort((a, b) => a.numero - b.numero);
-  if (!ps.length) return avisar('Nenhuma parcela cadastrada.', 'erro');
+  if (!ps.length) return soGerar ? null : avisar('Nenhuma parcela cadastrada.', 'erro');
   const coord = [['Parcelas permanentes', 'X', 'Y', 'X', 'Y'], ...ps.map(p => [p.numero,
     p.ini ? gmsSimlam(p.ini.lon, 'lon') : '', p.ini ? gmsSimlam(p.ini.lat, 'lat') : '', p.fim ? gmsSimlam(p.fim.lon, 'lon') : '', p.fim ? gmsSimlam(p.fim.lat, 'lat') : ''])];
   if (P.tipoProjeto === 'PEF') coord[0][0] = 'Parcelas';
@@ -273,7 +273,9 @@ function exportarParcelasSimlam() {
     const v = volumeAmostra(a, P), e = especie(a.codEsp);
     am.push([p.numero, a.plaqueta, e ? +e.cod || e.cod : '', e ? e.nome : 'Não identificada', a.cap, v.dap, a.altura, +v.vsc.toFixed(4), +v.vcc.toFixed(4)]);
   }
-  baixar(nomeArq(P.tipoProjeto === 'PMFS' ? 'PARCELA_PERMANENTE' : 'PARCELAS_AMOSTRAIS') + '.xlsx', xlsx([{ nome: 'COORDENADAS', linhas: coord }, { nome: 'AMOSTRAS', linhas: am }]));
+  const b = xlsx([{ nome: 'COORDENADAS', linhas: coord }, { nome: 'AMOSTRAS', linhas: am }]);
+  if (soGerar) return b;
+  baixar(nomeArq(P.tipoProjeto === 'PMFS' ? 'PARCELA_PERMANENTE' : 'PARCELAS_AMOSTRAIS') + '.xlsx', b);
 }
 
 function exportarEstatistica() {

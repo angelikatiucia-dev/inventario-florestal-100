@@ -103,3 +103,10 @@ body.largo main { max-width: none; padding: 10px 14px 20px; }
 .pl-camadas label { margin: 0; display: flex; align-items: center; }
 .pl-intro { max-width: 720px; margin: 20px auto; }
 .pl-painel table.lista td, .pl-painel table.lista th { padding: 4px; }
+/* Pós-inventário */
+#aba-posinventario { max-width: 1100px; margin: 0 auto; }
+#aba-posinventario h2 { color: var(--verde); margin: 6px 0; }
+#aba-posinventario textarea { display: block; width: 100%; margin-top: 4px; padding: 8px; font: 15px/1.4 system-ui, sans-serif; border: 1px solid #b8bdb5; border-radius: 8px; }
+#aba-posinventario details { background: #fff; border: 1px solid #dde; border-radius: 8px; padding: 8px 10px; margin: 6px 0; }
+#aba-posinventario summary { cursor: pointer; font-weight: 600; color: var(--verde); }
+#aba-posinventario .erro, #aba-posinventario .alerta, #aba-posinventario .aviso { font-size: 14px; }

@@ -1,0 +1,216 @@
+// Pós-inventário: processamento do inventário 100% para o POA (Formulário II do TR 02/CRF/SUGF/SEMA-MT).
+// Funções puras (sem tela), testáveis no Node. Entrada: lista de árvores já normalizada:
+// { upa, ut, faixa, plaqueta, categoria, codEsp, nome, cientifico, cap, dap, altura, vcc, vsc, ab, dmc, proibida, vulneravel, E, N }
+//
+// Bases (ver LEIA-ME):
+// - TR 02 SUGF (atualizado em 03/08/2026): quadros "a" a "h", CAP de corte/remanescente/porta-semente, intensidade em área basal,
+//   volume com e sem casca, estoque futuro = volume remanescente (m³/ha) + ciclo × 0,86; infraestrutura até 2% da UPA.
+// - Resolução CONAMA 406/2009, art. 4º: intensidade máxima de 30 m³/ha (com máquinas); manter 10% das árvores por espécie
+//   e no mínimo 3 árv./100 ha por UT; espécie com até 3 árv./100 ha não é cortada; DMC padrão 50 cm (art. 6º).
+// - IN SEMA 06/2023 e TR 08 SUGF: resíduo sem vistoria até 0,5 st por m³ de tora autorizada.
+// - TR 09 SUGF: remanescentes medidas a partir do DMM, pelo menos 15 cm abaixo do DMC.
+const POS = (() => {
+  const ORDEM = ['Corte', 'Porta Sementes', 'Remanescente', 'Proibida de corte', 'Toco'];
+  // Categorias que entram nos quadros de volume e área basal (o toco não tem volume em pé).
+  const COM_VOLUME = ['Corte', 'Porta Sementes', 'Remanescente', 'Proibida de corte'];
+
+  const PARAMS = () => ({
+    ciclo: 25,            // anos (o do PMFS aprovado; CONAMA 406: ciclo inicial de 25 a 35 anos com máquinas)
+    ima: 0.86,            // m³/ha/ano (TR 02 / CONAMA 406)
+    intensMax: 30,        // m³/ha (CONAMA 406, art. 4º, I)
+    residuoStPorM3: 0.5,  // st por m³ de tora autorizada (IN SEMA 06/2023; TR 08)
+    residuoBase: 'vcc',   // volume que multiplica o 0,5 (os Anexos II aprovados usam o VCC de corte)
+    infraMaxPct: 2,       // % da UPA (TR 02)
+    psPct: 10, psPor100ha: 3, psPctVU: 15, psPor100haVU: 4, // CONAMA 406 / IN MMA 01/2015 (VU)
+    abundMinPor100ha: 3,  // CONAMA 406, art. 4º, III
+    dmcPadrao: 50,        // cm (CONAMA 406, art. 6º)
+    dmmMenos: 15,         // DMM pelo menos 15 cm abaixo do DMC (TR 09)
+    classe: 10,           // cm, classes de diâmetro (TR 02, item h)
+  });
+
+  const soma = (l, k) => l.reduce((s, a) => s + (+a[k] || 0), 0);
+  const vazio = () => ({ n: 0, vcc: 0, vsc: 0, ab: 0 });
+  const add = (o, a) => { o.n++; o.vcc += +a.vcc || 0; o.vsc += +a.vsc || 0; o.ab += +a.ab || 0; };
+  const porNome = (a, b) => String(a).localeCompare(String(b), 'pt-BR');
+
+  function cientificoIncompleto(c) {
+    const p = String(c || '').trim().split(/\s+/);
+    return !c || p.length < 2 || /^(sp|spp|sp\.|spp\.|cf\.?|aff\.?)$/i.test(p[1]) || /indet|desconhec/i.test(c);
+  }
+
+  // area: área da UPA (ha). areasUt: { [ut]: ha } (área de efetiva exploração de cada UT, se a RT informar).
+  function processar(lista, area, areasUt = {}, opcoes = {}) {
+    const p = { ...PARAMS(), ...opcoes };
+    const arv = lista.filter(a => a && a.categoria);
+    const cats = ORDEM.filter(c => arv.some(a => a.categoria === c));
+    const catsVol = cats.filter(c => COM_VOLUME.includes(c));
+    const uts = [...new Set(arv.map(a => +a.ut))].sort((a, b) => a - b);
+
+    // b) espécies
+    const esp = {};
+    for (const a of arv) {
+      const k = a.nome || String(a.codEsp);
+      const e = esp[k] ||= { nome: k, cientifico: a.cientifico || '', codEsp: a.codEsp, cat: {}, total: vazio(), porUt: {}, classes: {} };
+      add(e.cat[a.categoria] ||= vazio(), a);
+      if (COM_VOLUME.includes(a.categoria)) add(e.total, a);
+      const u = e.porUt[+a.ut] ||= {}; add(u[a.categoria] ||= vazio(), a);
+      if (a.categoria === 'Corte' && a.dap > 0) { const c = Math.floor(a.dap / p.classe) * p.classe; e.classes[c] = (e.classes[c] || 0) + 1; }
+    }
+    const especies = Object.values(esp).sort((a, b) => porNome(a.nome, b.nome));
+
+    // por UT e no total
+    const porUt = {}, total = {};
+    for (const a of arv) {
+      add((porUt[+a.ut] ||= {})[a.categoria] ||= vazio(), a);
+      add(total[a.categoria] ||= vazio(), a);
+    }
+    const tot = k => catsVol.reduce((s, c) => s + (total[c]?.[k] || 0), 0);
+    const g = c => total[c] || vazio();
+    const classes = [...new Set(especies.flatMap(e => Object.keys(e.classes).map(Number)))].sort((a, b) => a - b);
+
+    // indicadores do Formulário II (TR 02)
+    const capMin = c => { const v = arv.filter(a => a.categoria === c && a.cap > 0).map(a => +a.cap); return v.length ? Math.min(...v) : null; };
+    const capMax = c => { const v = arv.filter(a => a.categoria === c && a.cap > 0).map(a => +a.cap); return v.length ? Math.max(...v) : null; };
+    const ha = v => area > 0 ? v / area : null;
+    const abTotal = tot('ab');
+    const remHa = ha(g('Remanescente').vsc);
+    const residuoBaseVol = g('Corte')[p.residuoBase] || 0;
+    const ind = {
+      area, ciclo: p.ciclo, ima: p.ima,
+      capCorteMin: capMin('Corte'), capPsMin: capMin('Porta Sementes'), capRemMax: capMax('Remanescente'),
+      dapCorteMin: capMin('Corte') != null ? capMin('Corte') / Math.PI : null,
+      n: Object.fromEntries(cats.map(c => [c, g(c).n])), ab: Object.fromEntries(catsVol.map(c => [c, g(c).ab])),
+      abTotal, intensAbPct: abTotal ? g('Corte').ab / abTotal * 100 : null,
+      corteVcc: g('Corte').vcc, corteVsc: g('Corte').vsc, corteVscHa: ha(g('Corte').vsc), corteVccHa: ha(g('Corte').vcc),
+      remVscHa: remHa,
+      estoqueFuturoHa: remHa != null ? remHa + p.ciclo * p.ima : null,
+      estoqueFuturoTotal: remHa != null ? (remHa + p.ciclo * p.ima) * area : null,
+      residuoSt: residuoBaseVol * p.residuoStPorM3, residuoStHa: ha(residuoBaseVol * p.residuoStPorM3), residuoBase: p.residuoBase, residuoBaseVol,
+      nEspecies: especies.length, nArvores: arv.length,
+    };
+
+    const quadros = {
+      especies: especies.map(e => [e.nome, e.cientifico]),
+      cats: catsVol, catsTodas: cats, uts, classes, area,
+      volume: especies.map(e => [e.nome, ...catsVol.map(c => e.cat[c]?.vsc || 0), e.total.vsc]),
+      volumeTotal: ['Total Geral', ...catsVol.map(c => g(c).vsc), tot('vsc')],
+      abasal: especies.map(e => [e.nome, ...catsVol.map(c => e.cat[c]?.ab || 0), e.total.ab]),
+      abasalTotal: ['Total Geral', ...catsVol.map(c => g(c).ab), abTotal],
+      individuos: especies.map(e => [e.nome, ...cats.map(c => e.cat[c]?.n || 0), cats.reduce((s, c) => s + (e.cat[c]?.n || 0), 0)]),
+      individuosTotal: ['Total Geral', ...cats.map(c => g(c).n), arv.length],
+      porUt: uts.map(u => ({ ut: u, area: +areasUt[u] || null, cat: Object.fromEntries(cats.map(c => [c, porUt[u][c] || vazio()])) })),
+      classesCorte: especies.filter(e => e.cat.Corte).map(e => [e.nome, ...classes.map(c => e.classes[c] || ''), e.cat.Corte.n]),
+      classesTotal: ['Total Geral', ...classes.map(c => especies.reduce((s, e) => s + (e.classes[c] || 0), 0)), g('Corte').n],
+      toras: uts.map(u => ({ ut: u, area: +areasUt[u] || null,
+        linhas: especies.filter(e => e.porUt[u]?.Corte).map(e => ({ cientifico: e.cientifico, nome: e.nome, vsc: e.porUt[u].Corte.vsc, n: e.porUt[u].Corte.n })) })),
+    };
+
+    return { p, ind, quadros, especies, verificacoes: verificar(arv, especies, quadros, ind, area, areasUt, p) };
+  }
+
+  function verificar(arv, especies, q, ind, area, areasUt, p) {
+    const v = [];
+    const add = (nivel, regra, detalhe, norma) => v.push({ nivel, regra, detalhe, norma });
+    if (!arv.length) { add('erro', 'Árvores', 'Nenhuma árvore nesta UPA.', ''); return v; }
+    if (!(area > 0)) add('erro', 'Área da UPA', 'Informe a área líquida da UPA (ha) para calcular os valores por hectare, a intensidade e o estoque futuro.', 'TR 02');
+
+    // plaquetas repetidas
+    const vistas = {}, rep = new Set();
+    for (const a of arv) { const k = String(a.plaqueta); if (vistas[k]) rep.add(k); vistas[k] = 1; }
+    add(rep.size ? 'erro' : 'ok', 'Plaquetas', rep.size ? `Plaquetas repetidas: ${[...rep].slice(0, 15).join(', ')}${rep.size > 15 ? '…' : ''}.` : 'Nenhuma plaqueta repetida.', 'TR 02 (número único por árvore)');
+
+    // corte abaixo do DMC
+    const abaixo = arv.filter(a => a.categoria === 'Corte' && a.dap > 0 && a.dap < (+a.dmc || p.dmcPadrao));
+    add(abaixo.length ? 'erro' : 'ok', 'Corte abaixo do DMC', abaixo.length ? `${abaixo.length} árvore(s) de corte abaixo do DMC da espécie (ex.: plaqueta ${abaixo.slice(0, 8).map(a => a.plaqueta).join(', ')}).` : 'Nenhuma árvore de corte abaixo do DMC.', 'CONAMA 406/2009, art. 6º; TR 09');
+
+    // proibidas marcadas para corte
+    const proib = arv.filter(a => a.categoria === 'Corte' && a.proibida);
+    add(proib.length ? 'erro' : 'ok', 'Espécies proibidas de corte', proib.length ? `${proib.length} árvore(s) de espécie proibida/ameaçada marcadas para corte (ex.: ${[...new Set(proib.map(a => a.nome))].slice(0, 5).join(', ')}).` : 'Nenhuma espécie proibida marcada para corte.', 'Portaria MMA 148/2022; Decreto 5.975/2006');
+
+    // intensidade
+    if (area > 0) {
+      const i = ind.corteVscHa;
+      add(i > p.intensMax ? 'erro' : 'ok', 'Intensidade de corte na UPA', `${fmt(i, 4)} m³/ha (sem casca); máximo ${p.intensMax} m³/ha.`, 'CONAMA 406/2009, art. 4º, I');
+    }
+    const semAreaUt = q.porUt.filter(u => !u.area).map(u => u.ut);
+    for (const u of q.porUt.filter(x => x.area)) {
+      const i = (u.cat.Corte?.vsc || 0) / u.area;
+      if (i > p.intensMax) add('erro', `Intensidade de corte na UT ${u.ut}`, `${fmt(i, 4)} m³/ha em ${fmt(u.area, 4)} ha; máximo ${p.intensMax} m³/ha.`, 'CONAMA 406/2009, art. 4º, I (por UT)');
+    }
+    if (semAreaUt.length && q.uts.length > 1) add('alerta', 'Intensidade por UT', `Informe a área de efetiva exploração das UT ${semAreaUt.join(', ')} para conferir a intensidade em cada UT.`, 'CONAMA 406/2009, art. 4º');
+
+    // porta-sementes e abundância por espécie (na UPA)
+    if (area > 0) {
+      const falta = [], rara = [];
+      for (const e of especies) {
+        const corte = e.cat.Corte?.n || 0, ps = e.cat['Porta Sementes']?.n || 0; if (!corte) continue;
+        const vu = arv.some(a => a.nome === e.nome && a.vulneravel);
+        const pct = vu ? p.psPctVU : p.psPct, por100 = vu ? p.psPor100haVU : p.psPor100ha;
+        const nec = Math.ceil(Math.max((corte + ps) * pct / 100, area * por100 / 100));
+        if (ps < nec) falta.push(`${e.nome} (${ps} de ${nec})`);
+        const aptas = arv.filter(a => a.nome === e.nome && a.dap >= (+a.dmc || p.dmcPadrao)).length;
+        if (aptas / area * 100 <= p.abundMinPor100ha) rara.push(`${e.nome} (${fmt(aptas / area * 100, 2)}/100 ha)`);
+      }
+      add(falta.length ? 'erro' : 'ok', 'Porta-sementes por espécie', falta.length ? `Faltam porta-sementes: ${falta.slice(0, 12).join('; ')}${falta.length > 12 ? '…' : ''}.` : `Todas as espécies de corte mantêm ${p.psPct}% e ${p.psPor100ha} árv./100 ha.`, 'CONAMA 406/2009, art. 4º, II');
+      add(rara.length ? 'erro' : 'ok', 'Espécies raras com corte', rara.length ? `Espécies com até ${p.abundMinPor100ha} árv./100 ha acima do DMC e marcadas para corte: ${rara.slice(0, 12).join('; ')}.` : `Nenhuma espécie de corte com abundância de até ${p.abundMinPor100ha} árv./100 ha.`, 'CONAMA 406/2009, art. 4º, III');
+    }
+
+    // DMM
+    const rem = arv.filter(a => a.categoria === 'Remanescente' && a.dap > 0);
+    if (rem.length) {
+      const menor = Math.min(...rem.map(a => a.dap)), lim = p.dmcPadrao - p.dmmMenos;
+      add(menor > lim ? 'alerta' : 'ok', 'DMM das remanescentes', `Menor DAP de remanescente medido: ${fmt(menor, 1)} cm. As remanescentes devem ser medidas a partir de ${fmt(lim, 0)} cm (DMC ${p.dmcPadrao} − ${p.dmmMenos} cm).`, 'TR 09 SUGF (vistoria prévia)');
+    }
+
+    // nome científico
+    const incompl = [...new Set(arv.filter(a => cientificoIncompleto(a.cientifico)).map(a => a.nome || a.codEsp))];
+    add(incompl.length ? 'erro' : 'ok', 'Nome científico', incompl.length ? `Sem nome científico completo: ${incompl.slice(0, 12).join(', ')}.` : 'Todas as espécies com gênero e espécie.', 'TR 02 (nome científico completo, sem sinônimos)');
+
+    // coordenadas
+    const semPos = arv.filter(a => a.E == null);
+    add(semPos.length ? 'erro' : 'ok', 'Coordenadas', semPos.length ? `${semPos.length} árvore(s) sem coordenada (ex.: ${semPos.slice(0, 8).map(a => a.plaqueta).join(', ')}).` : 'Todas as árvores com coordenada.', 'TR 02 (coordenada GMS por árvore)');
+
+    // valores fora de faixa
+    const vol40 = arv.filter(a => a.vcc > 40);
+    if (vol40.length) add('alerta', 'Volume por árvore', `${vol40.length} árvore(s) com mais de 40 m³ (ex.: plaqueta ${vol40.slice(0, 6).map(a => a.plaqueta).join(', ')}). Confira CAP e altura.`, 'Critério de auditoria do Ibama');
+    return v;
+  }
+
+  // Infraestrutura (TR 02): itens { tipo, qtd, largura, comprimento } ou { tipo, qtd, areaHa }
+  function infraestrutura(itens, areaUpa, p = PARAMS()) {
+    const linhas = itens.map(i => ({ ...i, areaHa: i.areaHa != null ? +i.areaHa : (+i.largura || 0) * (+i.comprimento || 0) * (i.qtd == null ? 1 : +i.qtd) / 10000 }));
+    const totalHa = linhas.reduce((s, l) => s + l.areaHa, 0);
+    const pct = areaUpa > 0 && totalHa > 0 ? totalHa / areaUpa * 100 : null;
+    return { linhas, totalHa, pct, ok: pct == null || pct <= p.infraMaxPct };
+  }
+
+  // Lê o ArquivoInventario.csv do SIMLAM (separador ;, vírgula decimal). Devolve linhas como objetos.
+  function lerArquivoInventario(texto) {
+    const linhas = texto.replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim());
+    const cab = linhas.shift().split(';').map(s => s.trim().toUpperCase());
+    const ix = n => cab.indexOf(n);
+    const need = ['COD_UPA', 'COD_UT', 'NUM_ARVORE', 'CATEGORIA', 'COD_ESSEN', 'CAP', 'ALTURA'];
+    const faltam = need.filter(n => ix(n) < 0);
+    if (faltam.length) throw new Error('Não é um ArquivoInventario.csv do SIMLAM: faltam as colunas ' + faltam.join(', '));
+    const n = v => { const x = parseFloat(String(v ?? '').replace(',', '.')); return isNaN(x) ? null : x; };
+    return linhas.map(l => {
+      const c = l.split(';'), g = k => ix(k) >= 0 ? c[ix(k)] : '';
+      return { codInvent: g('COD_INVENT'), upa: n(g('COD_UPA')), ut: n(g('COD_UT')), faixa: n(g('FAIXA')), plaqueta: g('NUM_ARVORE').trim(), categoria: g('CATEGORIA').trim(),
+        codEsp: g('COD_ESSEN').trim(), cap: n(g('CAP')), dap: n(g('DAP')), altura: n(g('ALTURA')), vcc: n(g('VCC')), vsc: n(g('VSC')), ab: n(g('AB')),
+        sf: g('SF'), qf: g('QF'), finalidade: g('FINALIDADE'), lonGms: g('LONGITUDE(GMS)'), latGms: g('LATITUDE(GMS)') };
+    });
+  }
+
+  // "-56:4:29,306" -> -56.07480...
+  function gmsParaDec(s) {
+    const m = String(s || '').trim().match(/^(-?)(\d+):(\d+):([\d.,]+)$/); if (!m) return null;
+    const v = +m[2] + +m[3] / 60 + parseFloat(m[4].replace(',', '.')) / 3600;
+    return m[1] ? -v : v;
+  }
+
+  const fmt = (v, casas = 2) => v == null || !isFinite(v) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
+
+  return { ORDEM, COM_VOLUME, PARAMS, processar, infraestrutura, lerArquivoInventario, gmsParaDec, cientificoIncompleto, fmt, soma };
+})();
+
+if (typeof module !== 'undefined') module.exports = POS;

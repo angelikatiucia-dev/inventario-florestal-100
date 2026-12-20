@@ -170,9 +170,9 @@ function exportarShapeSema() {
 }
 
 // Planilha DIAGNÓSTICO (densidade e porta-sementes) por UPA, para conferência antes do protocolo.
-function exportarDiagnostico() {
+function exportarDiagnostico(soGerar) {
   const upas = [...new Set(S.arvores.map(a => +a.upa))].sort((a, b) => a - b);
-  if (!upas.length) return avisar('Nenhuma árvore coletada.', 'erro');
+  if (!upas.length) return soGerar ? null : avisar('Nenhuma árvore coletada.', 'erro');
   const abas = [];
   for (const n of upas) {
     const l = analisePortaSementes(n);
@@ -182,11 +182,12 @@ function exportarDiagnostico() {
         x.densOk ? 'abater' : 'não abater', x.pct, x.por100, x.psNec, x.faltam,
         { ok: 'ok', faltam: 'deixar mais P.S', densidade: 'densidade baixa', proibida: 'proibida de corte' }[x.situacao]])] });
   }
+  if (soGerar) return xlsx(abas);
   baixar(nomeArq('Diagnostico_PS_Densidade') + '.xlsx', xlsx(abas));
 }
 
 // Planilha primitiva (mesmas colunas da PLANILHA_PRIMITIVA usada no escritório).
-function exportarPrimitiva() {
+function exportarPrimitiva(soGerar) {
   const cab = ['TALHAO', 'FAIXA', 'PLAQUETA', 'COD_ESP', 'NOME_POP', 'DESTINAC', 'FINALIDADE', 'CAP', 'DAP', 'ALTURA', 'VSC', 'VCC', 'CLASSE', 'PONTO_X', 'PONTO_Y',
     'LATITUDE', 'LONGITUDE', 'PREC_GPS', 'DATA_COL', 'NOME_OPER', 'X', 'Y'];
   const gmsTxt = (v, eixo) => gmsSimlam(v, eixo);
@@ -196,5 +197,7 @@ function exportarPrimitiva() {
       r.vsc != null ? +r.vsc.toFixed(4) : '', r.vcc != null ? +r.vcc.toFixed(4) : '', a.qf, a.x, a.y, r.geo ? +r.geo.lat.toFixed(6) : '', r.geo ? +r.geo.lon.toFixed(6) : '',
       a.gpsPrec ?? '', a.criadoEm ? new Date(a.criadoEm).toLocaleString('pt-BR') : '', a.equipe || '', r.geo ? gmsTxt(r.geo.lon, 'lon') : '', r.geo ? gmsTxt(r.geo.lat, 'lat') : ''];
   });
-  baixar(nomeArq('PLANILHA_PRIMITIVA') + '.xlsx', xlsx([{ nome: 'PLANILHA_PRIMITIVA', linhas: [cab, ...linhas] }]));
+  const b = xlsx([{ nome: 'PLANILHA_PRIMITIVA', linhas: [cab, ...linhas] }]);
+  if (soGerar) return linhas.length ? b : null;
+  baixar(nomeArq('PLANILHA_PRIMITIVA') + '.xlsx', b);
 }
