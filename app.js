@@ -364,7 +364,7 @@ function telaProjeto() {
     ${campo('areaPlano', P.tipoProjeto === 'PMFS' ? 'Área de manejo florestal — AMF (ha)' : 'Área do PEF (ha)', 'number')}
     <h3>Parcelas ${P.tipoProjeto === 'PMFS' ? 'permanentes' : 'amostrais (lenha)'}</h3>
     ${P.tipoProjeto === 'PMFS' ? `<p class="dica">TR 02: 1 parcela a cada ${P.haPorParcela} ha de AMF (mínimo 1), área mínima 0,25 ha (10 × 250 m ou 50 × 50 m). Necessárias: <b>${parcelasNecessarias(P)}</b>.</p>${campo('haPorParcela', 'Hectares por parcela', 'number')}`
-      : `<p class="dica">TR 03/TR 12: parcelas de 10 × 100 m ou 10 × 250 m, DAP ≥ 15 cm (CAP ≥ 47,1 cm), erro máximo de 10% a 95% de probabilidade, m³ → st = 1,3, até 20% de indivíduos não identificados.</p>`}
+      : `<p class="dica">Parcelas de lenha de 10 × 100 m (0,1 ha), DAP ≥ 15 cm (CAP ≥ 47,1 cm), erro máximo de 10% a 95% de probabilidade, m³ → st = 1,3, até 20% de indivíduos não identificados.</p>`}
     <div class="linha3">${campo('parcelaLarg', 'Largura (m)', 'number')}${campo('parcelaComp', 'Comprimento (m)', 'number')}${campo('capMinParcela', 'CAP mínimo de inclusão (cm)', 'number')}</div>
     <div class="linha3">${campo('ffParcela', 'Fator de forma', 'number')}${campo('cascaParcela', 'Desconto de casca (%)', 'number')}${campo('fatorSt', 'Fator m³ → st', 'number')}</div>
     ${P.tipoProjeto === 'PEF' ? `<div class="linha3">${campo('erroMax', 'Erro máximo (%)', 'number')}${campo('maxNaoIdent', 'Máx. não identificados (%)', 'number')}
@@ -410,7 +410,7 @@ function telaProjeto() {
   htmlUsuarios().then(h => { $('#p-usuarios').innerHTML = h; ligarUsuarios(); });
   document.querySelectorAll('#aba-projeto [data-k]').forEach(i => i.onchange = async () => {
     const k = i.dataset.k; P[k] = i.type === 'checkbox' ? i.checked : (i.type === 'number' || k === 'ladoY') ? num(i.value) : i.value;
-    if (k === 'tipoProjeto') P.capMinParcela = P.tipoProjeto === 'PEF' ? 47.1 : 31.4;
+    if (k === 'tipoProjeto') { const pef = P.tipoProjeto === 'PEF'; P.capMinParcela = pef ? 47.1 : 31.4; P.parcelaLarg = 10; P.parcelaComp = pef ? 100 : 250; }
     await salvarProjeto(); avisar('Projeto salvo.');
     if (k === 'tipoProjeto' || k === 'areaPlano' || k === 'haPorParcela') telaProjeto();
   });

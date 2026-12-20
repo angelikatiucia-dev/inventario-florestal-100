@@ -1,5 +1,5 @@
 // Parcelas: permanentes (PMFS — 1 a cada 200 ha, TR 02 item 4) e amostrais para lenha
-// (PEF — erro de até 10% a 95% de probabilidade, TR 03 item 2.6 e TR 12 item 3.2).
+// (PEF — parcelas de lenha 10 x 100 m, erro de até 10% a 95% de probabilidade, TR 03 item 2.6 e TR 12 item 3.2).
 
 const TIPOS_PROJETO = {
   PMFS: { nome: 'PMFS — Plano de Manejo Florestal Sustentável', tipoParcela: 'permanente' },

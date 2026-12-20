@@ -49,7 +49,7 @@ Na aba **Projeto** escolha **PMFS** ou **PEF** e informe a área (AMF no PMFS, �
 - Medições: 1ª antes da exploração, 2ª logo após, 3ª três anos depois e depois a cada 5 anos. "+ Nova medição" copia as árvores vivas para remedir.
 
 **PEF: inventário amostral para lenha (TR 03, item 2.6, e TR 12, item 3.2)**
-- Parcelas de 10 × 100 m ou 10 × 250 m, DAP ≥ 15 cm (CAP ≥ 47,1).
+- Parcelas de lenha de 10 × 100 m (0,1 ha), DAP ≥ 15 cm (CAP ≥ 47,1). Ao escolher PEF o app já ajusta o tamanho.
 - Estatística em tempo real (amostragem casual simples): média em m³/ha e st/ha, variância, desvio-padrão, CV, t de Student a 95%, erro-padrão, erro de amostragem absoluto e relativo, intervalo de confiança, volume total e número de parcelas necessárias para erro ≤ 10%.
 - Fator m³ → st de 1,3 (Decreto 1.375/2008). Alerta quando mais de 20% dos indivíduos estão sem identificação.
 
