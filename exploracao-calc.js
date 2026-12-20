@@ -19,6 +19,7 @@ const EXP = (() => {
     autex: {},                        // {codEsp: m³ autorizado na AUTEX}
     autexNumero: '', autexValidade: '',
     etiquetas: [],                    // faixas de etiquetas geradas no escritório {de, ate, data, por}
+    codigoSisflora: '',               // prefixo do código das árvores no SISFLORA (ex.: 51.4014.2024): código = prefixo.plaqueta + letra da tora
     motivosNaoAbate: ['Oca', 'Morta', 'Danificada', 'Rachada', 'Inacessível', 'Outro'],
   });
 
@@ -258,7 +259,72 @@ const EXP = (() => {
     });
   }
 
-  return { PARAMETROS, FUNCOES, volumeTora, letra, codigoTora, situacoes, ETAPAS, noRestritivo, ehCentral, patio, lerEtiqueta, textoQr, etiquetaGerada, proximaEtiqueta,
+  // ---------- modelo do SISFLORA 2.0: "Acompanhamento de Árvores" (ExportArvores.xlsx) ----------
+  // Uma linha por árvore ainda em pé ("Para Corte", sem letra) e uma por tora depois do repique (A, B, C…), com a situação
+  // (árvore que deu uma tora só fica sem letra, como no SISFLORA)
+  // "Em Esplanada" ou "Vendida". Código = prefixo do projeto no SISFLORA + "." + plaqueta + letra.
+  const SIS_ABA = 'Acompanhamento de Árvores';
+  const SIS_CAB = ['Código', 'Essência', 'UT', 'Faixa', 'Longitude', 'Latitude', 'Esplanada', 'Volume (M3)', 'Situação'];
+  const volBr = v => (+v || 0).toFixed(4).replace('.', ',');
+  const codSis = (p, plaq, letra = '') => `${p.codigoSisflora ? p.codigoSisflora + '.' : ''}${plaq}${letra}`;
+  const essencia = e => e ? `${e.cientifico || ''} - ${e.nome || ''}` : '';
+  // nomeEsplanada(t) -> texto; carregadas: Set de ids de toras em romaneio
+  function linhasSisflora(arvores, sit, toras, carregadas, p, especieDe, nomeEsplanada) {
+    const L = [];
+    for (const a of [...arvores].sort((x, y) => x.plaqueta - y.plaqueta)) {
+      if (a.categoria !== 'Corte') continue;
+      const s = sit[a.id] || {}, e = especieDe(a.codEsp), lon = a.lon != null ? +a.lon.toFixed(10) : '', lat = a.lat != null ? +a.lat.toFixed(10) : '';
+      if (s.toras?.length) for (const t of [...s.toras].sort((x, y) => String(x.secao).localeCompare(String(y.secao))))
+        L.push([codSis(p, a.plaqueta, s.toras.length > 1 ? t.secao : ''), essencia(e), a.ut ?? '', a.faixa ?? '', lon, lat, carregadas.has(t.id) ? '' : nomeEsplanada(t), volBr(t.volume), carregadas.has(t.id) ? 'Vendida' : 'Em Esplanada']);
+      else if (!s.naoAbate) L.push([codSis(p, a.plaqueta), essencia(e), a.ut ?? '', a.faixa ?? '', lon, lat, '', volBr(p.baseAutorizado === 'vsc' ? a.vsc : a.vcc), 'Para Corte']);
+    }
+    return L;
+  }
+  // Lê a planilha exportada do SISFLORA (linhas já como arrays) e compara com o que o app registrou em campo.
+  function lerSisflora(linhas) {
+    const cab = linhas[0].map(c => String(c ?? '').trim().toLowerCase()), ix = n => cab.findIndex(c => c.startsWith(n));
+    const i = { cod: ix('código') >= 0 ? ix('código') : ix('codigo'), ess: ix('ess'), vol: ix('volume'), sit: ix('situa'), esp: ix('esplanada') };
+    if (i.cod < 0 || i.vol < 0 || i.sit < 0) throw new Error('A planilha não tem as colunas Código, Volume (M3) e Situação do SISFLORA.');
+    return linhas.slice(1).filter(l => l[i.cod]).map(l => {
+      const cod = String(l[i.cod]).trim(), m = /(?:^|\.)(\d+)([A-Z]*)$/.exec(cod);
+      return { codigo: cod, prefixo: cod.replace(/\.?\d+[A-Z]*$/, ''), plaqueta: m ? +m[1] : null, secao: m ? m[2] : '', essencia: String(l[i.ess] ?? ''), volume: +String(l[i.vol] ?? '0').replace(/\./g, (x, k, s) => s.includes(',') ? '' : '.').replace(',', '.') || 0,
+        situacao: String(l[i.sit] ?? '').trim(), esplanada: i.esp >= 0 ? String(l[i.esp] ?? '') : '' };
+    });
+  }
+  function conciliar(sis, arvores, sit, toras, carregadas, especieDe) {
+    const R = [], add = (nivel, regra, texto, plaqueta) => R.push({ nivel, regra, texto, plaqueta });
+    const porPlaq = {}; arvores.forEach(a => porPlaq[a.plaqueta] = a);
+    const torasApp = {}; toras.filter(t => !t.anulado).forEach(t => torasApp[`${t.plaqueta}${t.secao}`] = t);
+    const visto = new Set();
+    const resumo = { linhas: sis.length, paraCorte: 0, emEsplanada: 0, vendida: 0, volVendida: 0 };
+    for (const r of sis) {
+      if (/para corte/i.test(r.situacao)) resumo.paraCorte++; else if (/esplanada/i.test(r.situacao)) resumo.emEsplanada++; else if (/vendid/i.test(r.situacao)) { resumo.vendida++; resumo.volVendida += r.volume; }
+      const a = porPlaq[r.plaqueta]; visto.add(`${r.plaqueta}${r.secao}`);
+      if (!a) { add('grave', 'No SISFLORA e fora do inventário', `${r.codigo} (${r.essencia}) não existe no inventário do app.`, r.plaqueta); continue; }
+      if (a.categoria !== 'Corte') add('grave', 'Árvore que não é de corte no SISFLORA', `${r.codigo}: a plaqueta ${a.plaqueta} é ${a.categoria} no inventário.`, a.plaqueta);
+      const e = especieDe(a.codEsp); if (e?.cientifico && r.essencia && !r.essencia.toLowerCase().startsWith(String(e.cientifico).toLowerCase().split(' ').slice(0, 2).join(' '))) add('grave', 'Espécie diferente', `${r.codigo}: SISFLORA "${r.essencia}", inventário "${e.cientifico} - ${e.nome}".`, a.plaqueta);
+      const s = sit[a.id] || {};
+      if (!r.secao && !/para corte/i.test(r.situacao) && s.toras?.length === 1) r.secao = s.toras[0].secao;   // árvore de uma tora só: código sem letra
+      if (!r.secao && !/para corte/i.test(r.situacao)) { add('grave', 'Tora no SISFLORA sem registro de campo', `${r.codigo} (${r.volume.toFixed(4)} m³, ${r.situacao}) não tem repique no app. Pode ser tora lançada sem existir.`, a.plaqueta); continue; }
+      if (!r.secao) {   // árvore em pé no SISFLORA
+        if (s.toras?.length) add('alerta', 'Repique não lançado', `${r.codigo} ainda está "Para Corte" no SISFLORA, mas foi repicada em ${s.toras.length} toras no app.`, a.plaqueta);
+        else if (s.naoAbate) add('alerta', 'Não abatida em campo', `${r.codigo} está "Para Corte" no SISFLORA e foi marcada como não abatida (${s.naoAbate.motivo}).`, a.plaqueta);
+        continue;
+      }
+      const chave = `${r.plaqueta}${r.secao}`; visto.add(chave);
+      const t = torasApp[chave];
+      if (!t) { add('grave', 'Tora no SISFLORA sem registro de campo', `${r.codigo} (${r.volume.toFixed(4)} m³, ${r.situacao}) não tem repique no app. Pode ser tora lançada sem existir.`, a.plaqueta); continue; }
+      if (Math.abs((t.volume || 0) - r.volume) > 0.0005) add('alerta', 'Volume diferente', `${r.codigo}: SISFLORA ${r.volume.toFixed(4)} m³, campo ${(+t.volume).toFixed(4)} m³.`, a.plaqueta);
+      if (/vendid/i.test(r.situacao) && !carregadas.has(t.id)) add('grave', 'Vendida sem carga registrada', `${r.codigo} está "Vendida" no SISFLORA e não saiu em nenhum romaneio do app.`, a.plaqueta);
+      if (!/vendid/i.test(r.situacao) && carregadas.has(t.id)) add('alerta', 'Carregada e não vendida no SISFLORA', `${r.codigo} saiu num romaneio do app e ainda está "${r.situacao}" no SISFLORA.`, a.plaqueta);
+    }
+    // tora do campo que não está no SISFLORA (quando a árvore ainda está "Para Corte" lá, o aviso já saiu acima)
+    for (const [k, t] of Object.entries(torasApp)) if (!visto.has(k) && !visto.has(String(t.plaqueta))) add('alerta', 'Tora do campo fora do SISFLORA', `Tora ${t.codigo} (${(+t.volume).toFixed(4)} m³) não aparece na planilha do SISFLORA.`, t.plaqueta);
+    const ordem = { grave: 0, alerta: 1 };
+    return { resumo, itens: R.sort((a, b) => ordem[a.nivel] - ordem[b.nivel] || a.regra.localeCompare(b.regra)) };
+  }
+
+  return { SIS_ABA, SIS_CAB, linhasSisflora, lerSisflora, conciliar, PARAMETROS, FUNCOES, volumeTora, letra, codigoTora, situacoes, ETAPAS, noRestritivo, ehCentral, patio, lerEtiqueta, textoQr, etiquetaGerada, proximaEtiqueta,
     autorizadoPorEspecie, balanco, producao, auditar, dentroPoligonos, CAB_TORAS, linhasToras };
 })();
 if (typeof module !== 'undefined') module.exports = EXP;

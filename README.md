@@ -114,6 +114,10 @@ A aba **Exploração** abre no celular de cada pessoa da equipe, sem internet. C
 
 **Romaneio de carga.** O romaneador lê a etiqueta de cada tora que sobe no caminhão. Ao fechar, o app gera a planilha (.xlsx) com o cabeçalho do romaneio, as toras e o resumo por espécie, e a folha para imprimir. O lançamento no SISFLORA 2.0 e a emissão da GF e da NF ficam com o operador, que usa o certificado digital. O layout de importação do SISFLORA não é público: as colunas seguem o romaneio de campo e precisam ser conferidas com o modelo oficial antes do primeiro lançamento.
 
+**Modelo do SISFLORA.** A planilha segue o "Acompanhamento de Árvores" que o SISFLORA 2.0 exporta (ExportArvores.xlsx): Código, Essência, UT, Faixa, Longitude, Latitude, Esplanada, Volume (M3) e Situação. O código é o prefixo do projeto no SISFLORA + a plaqueta + a letra da tora (51.4014.2024.185A); árvore que deu uma tora só fica sem letra. Árvore em pé sai como "Para Corte", tora no pátio como "Em Esplanada" e tora carregada como "Vendida". O romaneio leva uma aba nesse modelo com as toras da carga.
+
+**Conferência com o SISFLORA.** No Monitoramento, importe a planilha exportada do SISFLORA. O app guarda o prefixo do código e compara com o campo: tora no SISFLORA sem repique no app (possível crédito sem madeira), "Vendida" sem carga registrada, volume ou espécie diferente, árvore que não é de corte, repique ainda não lançado e tora do campo que não está no SISFLORA.
+
 **Volume autorizado.** A regra de tolerância do decreto foi retirada: o app não bloqueia nada por volume. Ele mostra o saldo por espécie (AUTEX digitada em Configurar ou, sem ela, o VCC de corte do inventário) e avisa quando o volume medido nas toras passa do autorizado.
 
 **Produção.** Por pessoa e por período: abates e arrastes (com o VCC do inventário), toras e volume do repique, baldeio, romaneios e dias trabalhados. Planilha para o pagamento por produção com o detalhe de cada registro.
