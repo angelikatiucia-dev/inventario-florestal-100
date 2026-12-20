@@ -19,7 +19,9 @@ const EXP = (() => {
     autex: {},                        // {codEsp: m³ autorizado na AUTEX}
     autexNumero: '', autexValidade: '',
     etiquetas: [],                    // faixas de etiquetas geradas no escritório {de, ate, data, por}
-    codigoSisflora: '',               // prefixo do código das árvores no SISFLORA (ex.: 51.4014.2024): código = prefixo.plaqueta + letra da tora
+    codigoSisflora: '',               // informado pela RT junto com a AUTEX
+    detentorNome: '', detentorDoc: '', inscricaoEstadual: '', ccsemaDetentor: '',
+    patiosPadrao: true,               // prefixo do código das árvores no SISFLORA (ex.: 51.4014.2024): código = prefixo.plaqueta + letra da tora
     motivosNaoAbate: ['Oca', 'Morta', 'Danificada', 'Rachada', 'Inacessível', 'Outro'],
   });
 

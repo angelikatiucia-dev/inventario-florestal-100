@@ -100,6 +100,11 @@ O app não assina nem protocola: a RT revisa os .docx, salva em PDF numerado, as
 ## Exploração e monitoramento (aba nova na versão 1.0.12)
 A aba **Exploração** abre no celular de cada pessoa da equipe, sem internet. Cada usuário tem uma **função** (Projeto → Usuários): motosserrista, operador de arraste, repique, baldeio, romaneador ou encarregado. A administradora vê tudo.
 
+**Abertura da exploração (administradora, Exploração → Configurar).** Antes de começar, o app pede:
+- Dados da AUTEX e do detentor: número e validade da AUTEX, prefixo do código das árvores no SISFLORA (vem com a AUTEX), nome, CPF ou CNPJ, inscrição estadual (para a NF) e CC-SEMA do detentor.
+- Os arquivos aprovados pela SEMA em shape (.zip ou .shp/.dbf/.prj): UPA, UT, estradas, esplanadas, faixas e o inventário aprovado (INVENTARIO.shp, pontos, colunas do modelo SEMA: NUM_ARVORE, COD_UPA, COD_UT, FAIXA, CATEGORIA, COD_ESSEN, CAP, ALTURA, VCC, VSC…). O app reconhece cada arquivo pelo nome e a administradora confere antes de aplicar. As esplanadas viram os pátios (a que tem "central" ou "principal" no nome já fica como central). O volume aprovado (VCC/VSC do shape) passa a valer no saldo e nas comparações.
+- Um checklist mostra o que falta. Depois, o **pacote de abertura** (.json) leva configuração, mapa, inventário aprovado e logins para os celulares: no primeiro acesso, ele é importado na tela de login.
+
 **Árvores (motosserrista e arraste).** Lista e mapa com todas as árvores do inventário. Tocar numa árvore (na lista ou no mapa) abre a ficha de campo do inventário: espécie, categoria, CAP, DAP, altura, VCC, VSC, UT, faixa, X e Y e a distância de quem está com o celular. O mapa mostra a infraestrutura do pacote de mapa (UPA, UT, faixas, estradas e esplanadas) e pinta as árvores de corte pela etapa: para abater, abatida, na esplanada, repicada, não abatida.
 - Árvore de corte: o motosserrista confere a plaqueta e marca **Abatida**. Se não abater, marca o motivo (oca, morta, danificada, rachada, inacessível, outro).
 - Remanescente, porta-sementes e proibida: o app mostra **NÃO CORTAR** e não pede nada.
@@ -116,7 +121,7 @@ A aba **Exploração** abre no celular de cada pessoa da equipe, sem internet. C
 
 **Modelo do SISFLORA.** A planilha segue o "Acompanhamento de Árvores" que o SISFLORA 2.0 exporta (ExportArvores.xlsx): Código, Essência, UT, Faixa, Longitude, Latitude, Esplanada, Volume (M3) e Situação. O código é o prefixo do projeto no SISFLORA + a plaqueta + a letra da tora (51.4014.2024.185A); árvore que deu uma tora só fica sem letra. Árvore em pé sai como "Para Corte", tora no pátio como "Em Esplanada" e tora carregada como "Vendida". O romaneio leva uma aba nesse modelo com as toras da carga.
 
-**Conferência com o SISFLORA.** No Monitoramento, importe a planilha exportada do SISFLORA. O app guarda o prefixo do código e compara com o campo: tora no SISFLORA sem repique no app (possível crédito sem madeira), "Vendida" sem carga registrada, volume ou espécie diferente, árvore que não é de corte, repique ainda não lançado e tora do campo que não está no SISFLORA.
+**Conferência com o SISFLORA.** No Monitoramento, importe a planilha exportada do SISFLORA. O app avisa se o prefixo da planilha não for o da AUTEX do projeto e compara com o campo: tora no SISFLORA sem repique no app (possível crédito sem madeira), "Vendida" sem carga registrada, volume ou espécie diferente, árvore que não é de corte, repique ainda não lançado e tora do campo que não está no SISFLORA.
 
 **Volume autorizado.** A regra de tolerância do decreto foi retirada: o app não bloqueia nada por volume. Ele mostra o saldo por espécie (AUTEX digitada em Configurar ou, sem ela, o VCC de corte do inventário) e avisa quando o volume medido nas toras passa do autorizado.
 

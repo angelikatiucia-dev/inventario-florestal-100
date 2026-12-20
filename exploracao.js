@@ -13,7 +13,7 @@ async function exCarregar() {
 // árvores do inventário com volume e posição (UTM e geográfica)
 function exArvores() {
   if (EX.cacheArv && EX.cacheArv.n === S.arvores && EX.cacheArv.len === S.arvores.length && EX.cacheArv.proj === S.projeto) return EX.cacheArv.lista;
-  const lista = S.arvores.map(a => { const r = calcular(a); return { ...a, vcc: r.vcc, vsc: r.vsc, dap: r.dap, E: r.calc?.E ?? null, N: r.calc?.N ?? null, lat: r.geo?.lat ?? null, lon: r.geo?.lon ?? null }; });
+  const lista = S.arvores.map(a => { const r = calcular(a); return { ...a, vcc: a.vccAprovado ?? r.vcc, vsc: a.vscAprovado ?? r.vsc, dap: r.dap, E: r.calc?.E ?? null, N: r.calc?.N ?? null, lat: r.geo?.lat ?? null, lon: r.geo?.lon ?? null }; });
   EX.cacheArv = { n: S.arvores, len: S.arvores.length, proj: S.projeto, lista }; return lista;
 }
 const exSit = () => EXP.situacoes(S.eventos || [], S.toras || []);
@@ -333,7 +333,7 @@ function exLinhasRomaneio(m) {
 }
 function exPlanilhaRomaneio(m) {
   const P = exP(), { toras, linhas } = exLinhasRomaneio(m), vol = toras.reduce((s, t) => s + t.volume, 0);
-  const cab = [['ROMANEIO DE CARGA', m.numero], ['Data', new Date(m.data).toLocaleString('pt-BR')], ['Imóvel', S.projeto.imovel], ['Município', S.projeto.municipio], ['AUTEX', P.autexNumero],
+  const cab = [['ROMANEIO DE CARGA', m.numero], ['Data', new Date(m.data).toLocaleString('pt-BR')], ['Imóvel', S.projeto.imovel], ['Município', S.projeto.municipio], ['AUTEX', P.autexNumero], ['Detentor', P.detentorNome], ['CPF/CNPJ', P.detentorDoc], ['Inscrição estadual', P.inscricaoEstadual], ['CC-SEMA do detentor', P.ccsemaDetentor],
     ['Placa', m.placa], ['Motorista', m.motorista], ['Destino', m.destino], ['CC-SEMA do destino', m.destinoCcsema], ['Município do destino', m.destinoMunicipio], ['Romaneador', m.nome || m.login],
     ['Toras', toras.length], ['Volume (m³)', +vol.toFixed(4)], ['Fórmula', P.formulaVolume === 'media4' ? 'Média dos 4 diâmetros' : 'Smalian'], [],
     ['Layout provisório: confira as colunas com o modelo de importação do SISFLORA 2.0 antes do primeiro lançamento.']];
@@ -373,7 +373,7 @@ async function lerXlsx(arquivo) {
 function exImprimirRomaneio(m) {
   const { toras, linhas } = exLinhasRomaneio(m), vol = toras.reduce((s, t) => s + t.volume, 0), P = exP();
   const html = `<!DOCTYPE html><html lang="pt-BR"><meta charset="utf-8"><title>Romaneio ${m.numero}</title><style>body{font:12px system-ui;margin:16px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #999;padding:3px 4px}th{background:#eee}h1{font-size:18px}</style>
-  <h1>Romaneio de carga nº ${m.numero}</h1><p>${esc(S.projeto.imovel)} · ${esc(S.projeto.municipio)} · AUTEX ${esc(P.autexNumero)}<br>Data ${new Date(m.data).toLocaleString('pt-BR')} · Placa ${esc(m.placa)} · Motorista ${esc(m.motorista)}<br>
+  <h1>Romaneio de carga nº ${m.numero}</h1><p>${esc(S.projeto.imovel)} · ${esc(S.projeto.municipio)} · AUTEX ${esc(P.autexNumero)}<br>Detentor ${esc(P.detentorNome || '')} · CPF/CNPJ ${esc(P.detentorDoc || '')} · IE ${esc(P.inscricaoEstadual || '')} · CC-SEMA ${esc(P.ccsemaDetentor || '')}<br>Data ${new Date(m.data).toLocaleString('pt-BR')} · Placa ${esc(m.placa)} · Motorista ${esc(m.motorista)}<br>
   Destino ${esc(m.destino)} · CC-SEMA ${esc(m.destinoCcsema)} · ${esc(m.destinoMunicipio)}<br>Toras ${toras.length} · Volume ${br(vol, 4)} m³ · Romaneador ${esc(m.nome || m.login)}</p>
   <table><tr>${['Etiq.', 'Tora', 'Árvore', 'Espécie', 'D1', 'D2', 'D3', 'D4', 'C. flor.', 'C. com.', 'm³', 'Esplanada'].map(h => `<th>${h}</th>`).join('')}</tr>
   ${linhas.map(l => `<tr><td>${l[0]}</td><td>${esc(l[1])}</td><td>${l[2]}</td><td>${esc(l[8])}</td><td>${l[9]}</td><td>${l[10]}</td><td>${l[11]}</td><td>${l[12]}</td><td>${l[13]}</td><td>${l[14]}</td><td>${br(l[15], 4)}</td><td>${esc(l[16])}</td></tr>`).join('')}</table>
@@ -465,7 +465,9 @@ function exVistaMonitor() {
     try {
       const f = e.target.files[0]; if (!f) return;
       const sis = EXP.lerSisflora(await lerXlsx(f));
-      if (!P.codigoSisflora && sis[0]?.prefixo) { P.codigoSisflora = sis[0].prefixo; await salvarProjeto(); avisar(`Prefixo do SISFLORA guardado: ${P.codigoSisflora}`); }
+      const prefs = [...new Set(sis.map(x => x.prefixo))];
+      if (!P.codigoSisflora) avisar('Informe o prefixo do SISFLORA (ligado à AUTEX) em Configurar → AUTEX e detentor.', 'erro');
+      else if (prefs.some(x => x !== P.codigoSisflora)) avisar(`A planilha tem o prefixo ${prefs.join(', ')} e a AUTEX deste projeto é ${P.codigoSisflora}. Confira se é o arquivo certo.`, 'erro');
       const c = EXP.conciliar(sis, exArvores(), exSit(), S.toras, exCarregadas(), especie), r = c.resumo, gr = c.itens.filter(x => x.nivel === 'grave').length;
       EX.conciliacao = c;
       $('#exm-concres').innerHTML = `<div class="cartoes"><div><b>${r.paraCorte}</b>Para Corte</div><div><b>${r.emEsplanada}</b>Em Esplanada</div><div><b>${r.vendida}</b>Vendida (${br(r.volVendida, 2)} m³)</div></div>
@@ -489,6 +491,7 @@ function exVistaConfig() {
   const P = exP(), corte = {}; exArvores().forEach(a => { if (a.categoria === 'Corte') { const l = corte[a.codEsp] = corte[a.codEsp] || { n: 0, v: 0, s: 0 }; l.n++; l.v += a.vcc || 0; l.s += a.vsc || 0; } });
   const esplMapa = S.mapa?.camadas?.find(c => c.id === 'esplanadas');
   exCorpo(`
+    ${abHtml()}
     <h3>Esplanadas (pátios)</h3>
     <table class="lista"><tr><th>Nome</th><th>Tipo</th><th></th></tr>${P.patios.map((p, i) => `<tr><td><input data-pn="${i}" value="${esc(p.nome)}"></td><td><select data-pt="${i}"><option value="secundaria">secundária</option><option value="central" ${p.tipo === 'central' ? 'selected' : ''}>central</option></select></td><td><button class="link perigo" data-pdel="${i}">tirar</button></td></tr>`).join('')}</table>
     <div class="linha2"><button id="exc-padd">+ Esplanada</button>${esplMapa ? `<button id="exc-pmapa">Trazer as ${esplMapa.feicoes.length} do mapa</button>` : '<span class="dica">Carregue o mapa para trazer as esplanadas.</span>'}</div>
@@ -502,11 +505,7 @@ function exVistaConfig() {
     <h3>Alertas do monitoramento</h3>
     <div class="linha2"><label>GPS × árvore no abate (m)<input id="exc-gps" type="number" value="${P.gpsTolAbate}"></label><label>Velocidade máx. entre abates (km/h)<input id="exc-vel" type="number" value="${P.velMaxKmh}"></label></div>
     <div class="linha2"><label>Toras acima do inventário (%)<input id="exc-tol" type="number" value="${P.volTolArvorePct}"></label><label>Volume máx. por árvore (m³)<input id="exc-vmax" type="number" value="${P.volMaxArvore}"></label></div>
-    <h3>SISFLORA</h3>
-    <label>Prefixo do código das árvores no SISFLORA<input id="exc-sis" value="${esc(P.codigoSisflora)}" placeholder="ex.: 51.4014.2024"></label>
-    <p class="dica">É o começo do código que o SISFLORA dá às árvores do projeto (51.4014.2024.185A = prefixo 51.4014.2024, árvore 185, tora A). Se você importar a planilha do SISFLORA no Monitoramento, o app preenche sozinho.</p>
-    <h3>AUTEX</h3>
-    <div class="linha2"><label>Número da AUTEX<input id="exc-autex" value="${esc(P.autexNumero)}"></label><label>Validade<input id="exc-autexv" type="date" value="${esc(P.autexValidade)}"></label></div>
+    <h3>Volume autorizado por espécie (AUTEX)</h3>
     <label>Sem volume digitado, usar do inventário<select id="exc-base"><option value="vcc">VCC (com casca)</option><option value="vsc" ${P.baseAutorizado === 'vsc' ? 'selected' : ''}>VSC (sem casca)</option></select></label>
     <table class="lista"><tr><th>Espécie</th><th>Árv. corte</th><th>VCC</th><th>VSC</th><th>m³ na AUTEX</th></tr>
     ${Object.entries(corte).sort((a, b) => b[1].v - a[1].v).map(([cod, l]) => `<tr><td>${esc(exNomeEsp(cod))}</td><td>${l.n}</td><td>${br(l.v, 2)}</td><td>${br(l.s, 2)}</td><td><input data-autex="${esc(cod)}" type="number" step="0.001" value="${P.autex[cod] ?? ''}"></td></tr>`).join('')}</table>
@@ -519,6 +518,7 @@ function exVistaConfig() {
     ${P.etiquetas.length ? `<table class="lista"><tr><th>De</th><th>Até</th><th>Gerada em</th><th></th></tr>${P.etiquetas.map((f, i) => `<tr><td>${f.de}</td><td>${f.ate}</td><td>${new Date(f.data).toLocaleDateString('pt-BR')}</td><td><button class="link" data-ereimp="${i}">reimprimir</button></td></tr>`).join('')}</table>` : ''}`);
   const salvar = async () => { await salvarProjeto(); };
   const reler = () => exVistaConfig();
+  abLigar(reler);
   $('#ex-corpo').querySelectorAll('[data-pn]').forEach(i => i.onchange = async () => { P.patios[+i.dataset.pn].nome = i.value; await salvar(); });
   $('#ex-corpo').querySelectorAll('[data-pt]').forEach(i => i.onchange = async () => { P.patios[+i.dataset.pt].tipo = i.value; await salvar(); });
   $('#ex-corpo').querySelectorAll('[data-pdel]').forEach(b => b.onclick = async () => {
@@ -536,7 +536,7 @@ function exVistaConfig() {
     const md = v => { const m = /^(\d{1,2})\/(\d{1,2})$/.exec(v.trim()); return m ? `${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : null; };
     const ri = md($('#exc-ri').value), rf = md($('#exc-rf').value); if (!ri || !rf) return avisar('Período restritivo: use dia/mês, como 01/02.', 'erro');
     Object.assign(P, { restritivoIni: ri, restritivoFim: rf, formulaVolume: $('#exc-form').value, comprimentoVolume: $('#exc-comp').value, gpsTolAbate: +$('#exc-gps').value || 50, velMaxKmh: +$('#exc-vel').value || 6,
-      volTolArvorePct: +$('#exc-tol').value || 30, volMaxArvore: +$('#exc-vmax').value || 40, autexNumero: $('#exc-autex').value, codigoSisflora: $('#exc-sis').value.trim().replace(/\.$/, ''), autexValidade: $('#exc-autexv').value, baseAutorizado: $('#exc-base').value });
+      volTolArvorePct: +$('#exc-tol').value || 30, volMaxArvore: +$('#exc-vmax').value || 40, baseAutorizado: $('#exc-base').value });
     P.autex = {}; $('#ex-corpo').querySelectorAll('[data-autex]').forEach(i => { if (num(i.value) > 0) P.autex[i.dataset.autex] = num(i.value); });
     await salvar(); avisar('Configuração salva. Mande o backup do projeto para os celulares da equipe.');
   };
@@ -630,7 +630,7 @@ function exVistaEnvio() {
     <button class="principal" id="exe-enviar">Enviar ao escritório (${n} novos)</button>
     <button class="grande" id="exe-tudo">Gerar pacote com tudo da exploração</button>
     <p class="dica">Quando o celular pegar internet, toque em Enviar e mande o arquivo pelo WhatsApp ou e-mail para a administradora. No escritório, ela recebe o pacote aqui embaixo. Os registros não saem do celular: o pacote é uma cópia.</p>
-    <h3>Receber pacotes da equipe</h3>
+    <h3>Receber pacotes (da equipe ou de abertura)</h3>
     <input type="file" id="exe-receber" accept=".json,application/json" multiple>
     ${admin ? `<h3>Mandar o projeto para a equipe</h3><p class="dica">Os celulares da exploração precisam das árvores do inventário, do mapa e da configuração (esplanadas, etiquetas). Mande o backup do projeto (aba Exportar) e o pacote do mapa, e um pacote com tudo da exploração para a equipe ver o que já foi feito.</p>` : ''}`);
   const gerar = async soNovos => {
@@ -649,6 +649,7 @@ function exVistaEnvio() {
 }
 // junta registros vindos de outro aparelho: o mais recente vence (alteradoEm ou data)
 async function exReceberPacote(d) {
+  if (d.tipo === 'florest-abertura') return abAplicarPacote(d);
   if (d.tipo !== 'florest-exploracao') throw new Error('Arquivo não é um pacote da exploração.');
   if (!S.eventos) await exCarregar();
   let n = 0; const quando = x => x.alteradoEm || x.data || '';

@@ -91,7 +91,7 @@ async function telaLogin() {
       <label>Senha<input id="l-senha" type="password" autocomplete="new-password"></label>
       <label>Repita a senha<input id="l-senha2" type="password" autocomplete="new-password"></label>
       <button class="principal" id="l-criar">Criar administrador e entrar</button>
-      <p class="dica">Já tem os usuários em outro aparelho? Importe o arquivo de usuários ou um backup:</p>
+      <p class="dica">Já tem os usuários em outro aparelho? Importe o arquivo de usuários, um backup ou o pacote de abertura da exploração:</p>
       <input type="file" id="l-importar">` : `
       <label>Login<input id="l-login" autocomplete="username" autocapitalize="none"></label>
       <label>Senha<input id="l-senha" type="password" autocomplete="current-password"></label>
@@ -112,6 +112,7 @@ async function telaLogin() {
     document.getElementById('l-importar').onchange = async e => {
       try {
         const d = JSON.parse(await lerArquivoTexto(e.target));
+        if (d.tipo === 'florest-abertura') { avisar(await abAplicarPacote(d) + ' Entre com seu login.'); return telaLogin(); }
         const n = await AUTH.mesclar(d.usuarios);
         if (!n) throw new Error('Esse arquivo não tem usuários.');
         avisar(`${n} usuários importados. Entre com seu login.`); telaLogin();
