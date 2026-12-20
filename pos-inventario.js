@@ -479,7 +479,7 @@ function docQuadros(R) {
     { tabela: [['Espécie', 'Corte', 'Porta Sementes', 'Remanescente', 'Total'], ...q.comerciais, ['Total Geral', ...[1, 2, 3, 4].map(i => q.comerciais.reduce((s, l) => s + l[i], 0))]], largura: larg(5), negritoUltima: true });
   B.push({ p: 'Espécies ameaçadas (Portaria MMA 148/2022) e porta-sementes exigidos', negrito: true },
     q.vulneraveis.length ? { tabela: linhasVulneraveis(R), largura: [2400, 2600, 900, 1000, 1100, 1300, 1300, 1300] } : { p: 'Nenhuma espécie ameaçada no inventário desta UPA.' },
-    { p: `VU: corte permitido mantendo ${R.p.psPctVU}% das árvores aptas e ao menos ${R.p.psPor100haVU} árv./100 ha como porta-sementes (IN MMA 01/2015). CR e EN: proibidas de corte.`, tam: 8 });
+    { p: `VU: corte permitido mantendo ${R.p.psPctVU}% das árvores aptas e ao menos ${R.p.psPor100haVU} árv./100 ha como porta-sementes (IN SEMA 06/2023, art. 11-A, §1º, IV, incluído pela IN SEMA 01/2025), em cada UT. CR e EN: proibidas de corte.`, tam: 8 });
   if (q.porUt.length > 1) B.push({ p: 'Número de indivíduos por UT', negrito: true },
     { tabela: [['UT', ...q.catsTodas, 'Total'], ...q.porUt.map(u => [String(u.ut), ...q.catsTodas.map(c => u.cat[c].n), q.catsTodas.reduce((s, c) => s + u.cat[c].n, 0)])], largura: larg(q.catsTodas.length + 2) });
   B.push(

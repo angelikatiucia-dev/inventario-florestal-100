@@ -1,6 +1,6 @@
 // Regras de espécies e porta-sementes.
 // Ameaçadas: Portaria MMA nº 148/2022 (lista nacional da flora). CR e EN: proibidas de corte.
-// VU: corte permitido com regra mais rígida de porta-sementes (15% e 4 árv./100 ha — IN MMA 01/2015).
+// VU: corte permitido com regra mais rígida de porta-sementes (15% e 4 árv./100 ha — IN SEMA 06/2023, art. 11-A, §1º, IV (IN SEMA 01/2025)).
 // Castanheira (Bertholletia) e seringueira (Hevea): proibidas de corte (Decreto federal 5.975/2006).
 // Porta-sementes (Resolução CONAMA 406/2009): pelo menos 10% das árvores da espécie (corte + PS) e
 // no mínimo 3 árv./100 ha. Densidade mínima para explorar a espécie: igual à sua planilha DIAGNÓSTICO (0,05 árv./ha).

@@ -37,7 +37,8 @@ const POS = (() => {
     residuoStPorM3: 0.5,  // st por m³ de tora autorizada (IN SEMA 06/2023; TR 08)
     residuoBase: 'vcc',   // volume que multiplica o 0,5 (os Anexos II aprovados usam o VCC de corte)
     infraMaxPct: 2,       // % da UPA (TR 02)
-    psPct: 10, psPor100ha: 3, psPctVU: 15, psPor100haVU: 4, // CONAMA 406 / IN MMA 01/2015 (VU)
+    psPct: 10, psPor100ha: 3, psPctVU: 15, psPor100haVU: 4, // CONAMA 406; IN SEMA 06/2023, art. 11-A, §1º, III e IV (IN SEMA 01/2025), por UT
+    utMaxHaCites: 150, cicloCites: 35, // IN SEMA 06/2023, art. 11-A (IN SEMA 01/2025): UT de ~100 ha, até 150 ha; ciclo inicial de 35 anos com arraste mecanizado
     abundMinPor100ha: 3,  // CONAMA 406, art. 4º, III: até 3 árv./100 ha acima do DMC = manter todas
     raraPor100ha: 5,      // Decreto MT 1.313/2022, art. 37, §2º: menos de 5 árv./100 ha (todas as inventariadas) = rara, extração vedada
     remPct: 10,           // Decreto MT 1.313/2022, art. 37, §1º: 10% de remanescentes por espécie
@@ -126,7 +127,7 @@ const POS = (() => {
       porUt: uts.map(u => ({ ut: u, area: +areasUt[u] || null, cat: Object.fromEntries(cats.map(c => [c, porUt[u][c] || vazio()])) })),
       classesCorte: especies.filter(e => e.cat.Corte).map(e => [e.nome, ...classes.map(c => e.classes[c] || ''), e.cat.Corte.n]),
       classesTotal: ['Total Geral', ...classes.map(c => especies.reduce((s, e) => s + (e.classes[c] || 0), 0)), g('Corte').n],
-      // espécies ameaçadas (Portaria MMA 148/2022): VU pode ser cortada com 15% e 4 árv./100 ha de porta-sementes (IN MMA 01/2015); CR/EN ficam
+      // espécies ameaçadas (Portaria MMA 148/2022): VU pode ser cortada com 15% e 4 árv./100 ha de porta-sementes (IN SEMA 06/2023, art. 11-A, §1º, IV, incluído pela IN SEMA 01/2025); CR/EN ficam
       vulneraveis: especies.filter(e => arv.some(a => a.nome === e.nome && (a.vulneravel || a.ameaca))).map(e => {
         const a0 = arv.find(a => a.nome === e.nome), corte = e.cat.Corte?.n || 0, ps = e.cat['Porta Sementes']?.n || 0, rem = e.cat.Remanescente?.n || 0;
         const exig = corte && area > 0 ? Math.ceil(Math.max((corte + ps) * p.psPctVU / 100, area * p.psPor100haVU / 100)) : null;
@@ -157,7 +158,8 @@ const POS = (() => {
       if (!corte.length) continue;
       const finos = corte.filter(a => a.dap > 0 && a.dap < dmcE); if (finos.length) dmc.push(`${esp}: ${finos.length} abaixo de ${dmcE} cm (ex.: nº ${finos.slice(0, 4).map(a => a.plaqueta).join(', ')})`);
       const aptas = L.filter(a => a.dap >= dmcE && a.categoria !== 'Toco' && a.categoria !== 'Proibida de corte');
-      if (aptas.length && corte.length / aptas.length * 100 > g.intens[tip] + 1e-9) intens.push(`${esp}: ${corte.length} de ${aptas.length} aptas (${fmt(corte.length / aptas.length * 100, 1)}%; máx. ${g.intens[tip]}%)`);
+      const cA = aptas.filter(a => a.categoria === 'Corte').length;
+      if (aptas.length && cA / aptas.length * 100 > g.intens[tip] + 1e-9) intens.push(`${esp}: ${cA} de ${aptas.length} aptas (${fmt(cA / aptas.length * 100, 1)}%; máx. ${g.intens[tip]}%)`);
       // por UT: densidade mínima (DAP ≥ 20 cm) e retenção de 15% com mínimo de 4/100 ha
       const uts = [...new Set(L.map(a => a.ut))];
       for (const ut of uts) {
@@ -165,7 +167,7 @@ const POS = (() => {
         const LU = L.filter(a => a.ut === ut), cU = LU.filter(a => a.categoria === 'Corte').length; if (!cU) continue;
         const d20 = LU.filter(a => a.dap >= C.densDapMin).length / aU * 100;
         if (d20 < C.densMinPor100ha) { dens.push(`${esp} UT ${ut} (${fmt(d20, 2)}/100 ha)`); continue; }
-        const apt = LU.filter(a => a.dap >= dmcE && a.categoria !== 'Toco'), mant = apt.length - cU;
+        const apt = LU.filter(a => a.dap >= dmcE && a.categoria !== 'Toco'), mant = apt.filter(a => a.categoria !== 'Corte').length;
         const nec = Math.min(apt.length, Math.ceil(Math.max(apt.length * C.retPct / 100, aU * C.retPor100ha / 100)));
         if (mant < nec) ret.push(`${esp} UT ${ut} (mantidas ${mant} de ${nec})`);
       }
@@ -213,9 +215,20 @@ const POS = (() => {
       add(i > p.intensMax ? 'erro' : 'ok', 'Intensidade de corte na UPA', `${fmt(i, 4)} m³/ha (sem casca); máximo ${p.intensMax} m³/ha.`, 'CONAMA 406/2009, art. 4º, I');
     }
     const semAreaUt = q.porUt.filter(u => !u.area).map(u => u.ut);
+    // com espécies CITES para comercializar vale o art. 11-A da IN SEMA 06/2023 (IN SEMA 01/2025)
+    const comCites = arv.some(a => a.categoria === 'Corte' && citesDe(a.cientifico)), IN11A = (par = '') => `IN SEMA 06/2023, art. 11-A${par} (incluído pela IN SEMA 01/2025)`;
     for (const u of q.porUt.filter(x => x.area)) {
       const i = (u.cat.Corte?.vsc || 0) / u.area;
-      if (i > p.intensMax) add('erro', `Intensidade de corte na UT ${u.ut}`, `${fmt(i, 4)} m³/ha em ${fmt(u.area, 4)} ha; máximo ${p.intensMax} m³/ha.`, 'CONAMA 406/2009, art. 4º, I (por UT)');
+      if (i > p.intensMax) {
+        if (comCites) add((ind.corteVscHa || 0) > p.intensMax ? 'erro' : 'alerta', `Intensidade de corte na UT ${u.ut}`, `${fmt(i, 4)} m³/ha em ${fmt(u.area, 4)} ha; máximo ${p.intensMax} m³/ha por UT. Admitida a compensação entre UTs da mesma UPA desde que a UPA fique em até ${p.intensMax} m³/ha.`, IN11A(', §1º, I e §2º'));
+        else add('erro', `Intensidade de corte na UT ${u.ut}`, `${fmt(i, 4)} m³/ha em ${fmt(u.area, 4)} ha; máximo ${p.intensMax} m³/ha.`, 'CONAMA 406/2009, art. 4º, I (por UT)');
+      }
+    }
+    if (comCites) {
+      const grandes = q.porUt.filter(u => u.area > p.utMaxHaCites);
+      add(grandes.length ? 'erro' : (semAreaUt.length ? 'alerta' : 'ok'), 'Tamanho das UT (CITES)', grandes.length ? `UT acima de ${p.utMaxHaCites} ha: ${grandes.map(u => `UT ${u.ut} (${fmt(u.area, 2)} ha)`).join(', ')}. Com ipê, cumaru ou cedro a UT deve ter cerca de 100 ha.` : semAreaUt.length ? `Informe a área das UT ${semAreaUt.join(', ')}: com ipê, cumaru ou cedro a UT deve ter cerca de 100 ha, no máximo ${p.utMaxHaCites} ha.` : `Todas as UT com até ${p.utMaxHaCites} ha.`, IN11A());
+      if (+p.ciclo < p.cicloCites) add('alerta', 'Ciclo de corte (CITES)', `Ciclo de ${p.ciclo} anos. Com espécies CITES e arraste mecanizado, o ciclo inicial é de ${p.cicloCites} anos.`, IN11A(', §1º, I'));
+      add('alerta', 'Controle do volume explorado (CITES)', `O detentor e a RT controlam o volume explorado em campo em banco de dados próprio até lançar no SISFLORA, sem passar da intensidade aprovada na AUTEX. Passar do limite gera penalidade pela Lei 9.605/1998.`, 'IN SEMA 06/2023, art. 16, §§4º e 5º (IN SEMA 01/2025)');
     }
     if (semAreaUt.length && q.uts.length > 1) add('alerta', 'Intensidade por UT', `Informe a área de efetiva exploração das UT ${semAreaUt.join(', ')} para conferir a intensidade em cada UT.`, 'CONAMA 406/2009, art. 4º');
 
@@ -235,6 +248,15 @@ const POS = (() => {
         const rem = e.cat.Remanescente?.n || 0, necRem = Math.ceil((corte + ps + rem) * p.remPct / 100);
         if (rem < necRem) faltaRem.push(`${e.nome} (${rem} de ${necRem})`);
       }
+      // mínimo por UT (art. 11-A, §1º, III e IV): 3 árv./100 ha, ou 4 para CITES e vulneráveis, mantidas em cada UT
+      const faltaUt = [];
+      for (const u of q.porUt.filter(x => x.area)) for (const e of especies) {
+        const L = arv.filter(a => a.ut === u.ut && a.nome === e.nome); if (!L.some(a => a.categoria === 'Corte')) continue;
+        const forte = L.some(a => a.vulneravel) || L.some(a => citesDe(a.cientifico)), min = Math.ceil(u.area * (forte ? p.psPor100haVU : p.psPor100ha) / 100);
+        const mant = L.filter(a => a.categoria === 'Porta Sementes').length;
+        if (mant < min) faltaUt.push(`${e.nome} UT ${u.ut} (${mant} de ${min})`);
+      }
+      if (q.porUt.some(x => x.area)) add(faltaUt.length ? 'erro' : 'ok', 'Porta-sementes por UT', faltaUt.length ? `Mínimo de ${p.psPor100ha} árv./100 ha (${p.psPor100haVU} para vulneráveis e CITES) em cada UT: ${faltaUt.slice(0, 12).join('; ')}${faltaUt.length > 12 ? '…' : ''}.` : `Todas as UT mantêm o mínimo de porta-sementes por espécie.`, 'IN SEMA 06/2023, art. 11-A, §1º, III e IV (IN SEMA 01/2025); CONAMA 406/2009, art. 4º, II');
       add(falta.length ? 'erro' : 'ok', 'Porta-sementes por espécie', falta.length ? `Faltam porta-sementes: ${falta.slice(0, 12).join('; ')}${falta.length > 12 ? '…' : ''}.` : `Todas as espécies de corte mantêm ${p.psPct}% e ${p.psPor100ha} árv./100 ha.`, 'CONAMA 406/2009, art. 4º, II');
       add(rara.length ? 'erro' : 'ok', 'Espécies raras com corte', rara.length ? `Espécies raras marcadas para corte (até ${p.abundMinPor100ha} árv./100 ha acima do DMC ou menos de ${p.raraPor100ha} árv./100 ha no total): ${rara.slice(0, 12).join('; ')}.` : `Nenhuma espécie de corte com até ${p.abundMinPor100ha} árv./100 ha acima do DMC nem com menos de ${p.raraPor100ha} árv./100 ha no total.`, 'Decreto MT 1.313/2022, art. 37, §2º; CONAMA 406/2009, art. 4º, III');
       add(faltaRem.length ? 'erro' : 'ok', 'Remanescentes por espécie', faltaRem.length ? `Faltam ${p.remPct}% de remanescentes: ${faltaRem.slice(0, 12).join('; ')}${faltaRem.length > 12 ? '…' : ''}.` : `Todas as espécies de corte mantêm ${p.remPct}% de remanescentes.`, 'Decreto MT 1.313/2022, art. 37, §1º');
@@ -243,7 +265,7 @@ const POS = (() => {
     // espécies vulneráveis com corte: regra própria de porta-sementes
     const vuCorte = q.vulneraveis.filter(x => !x.proibida && x.corte);
     if (vuCorte.length) { const f = vuCorte.filter(x => !x.ok);
-      add(f.length ? 'erro' : 'alerta', 'Espécies vulneráveis (VU)', f.length ? `Vulneráveis sem porta-sementes suficientes (${p.psPctVU}% e ${p.psPor100haVU} árv./100 ha): ${f.map(x => `${x.nome} (${x.ps} de ${x.exigidos})`).join('; ')}.` : `${vuCorte.length} espécie(s) vulnerável(is) com corte e porta-sementes suficientes: ${vuCorte.map(x => x.nome).join(', ')}. Vão no quadro de vulneráveis e na relação de exsicatas.`, 'Portaria MMA 148/2022; IN MMA 01/2015');
+      add(f.length ? 'erro' : 'alerta', 'Espécies vulneráveis (VU)', f.length ? `Vulneráveis sem porta-sementes suficientes (${p.psPctVU}% e ${p.psPor100haVU} árv./100 ha): ${f.map(x => `${x.nome} (${x.ps} de ${x.exigidos})`).join('; ')}.` : `${vuCorte.length} espécie(s) vulnerável(is) com corte e porta-sementes suficientes: ${vuCorte.map(x => x.nome).join(', ')}. Vão no quadro de vulneráveis e na relação de exsicatas.`, 'IN SEMA 06/2023, art. 11-A, §1º, IV (IN SEMA 01/2025); Portaria MMA 148/2022');
     }
 
     // espécies CITES (IN Ibama 28/2024)
