@@ -1,7 +1,7 @@
 {
   "name": "florest-inventario",
   "productName": "Florest Inventário",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "description": "Florest · Inventário Florestal 100%",
   "author": "Florest",
   "main": "electron/main.js",
@@ -66,7 +66,8 @@
         {
           "target": "dmg",
           "arch": [
-            "universal"
+            "arm64",
+            "x64"
           ]
         }
       ],
