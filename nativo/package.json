@@ -1,7 +1,7 @@
 {
   "name": "florest-inventario",
   "productName": "Florest Inventário",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Florest · Inventário Florestal 100%",
   "author": "Florest",
   "main": "electron/main.js",
@@ -26,12 +26,55 @@
   "build": {
     "appId": "br.com.florest.inventario",
     "productName": "Florest Inventário",
-    "directories": { "output": "dist", "buildResources": "build" },
-    "files": ["electron/**", "www/**"],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "electron/**",
+      "www/**"
+    ],
     "artifactName": "Florest-Inventario-${version}-${os}-${arch}.${ext}",
-    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }, { "target": "portable", "arch": ["x64"] }], "icon": "build/icon.png" },
-    "portable": { "artifactName": "Florest-Inventario-${version}-portatil.exe" },
-    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true, "shortcutName": "Florest Inventário" },
-    "mac": { "target": [{ "target": "dmg", "arch": ["universal"] }], "icon": "build/icon.png", "category": "public.app-category.productivity", "identity": null }
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "portable": {
+      "artifactName": "Florest-Inventario-${version}-portatil.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Florest Inventário"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.productivity",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
+    }
   }
 }

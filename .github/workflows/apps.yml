@@ -49,7 +49,8 @@ jobs:
         run: |
           BT=$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)
           if [ -n "$CHAVE_B64" ]; then
-            echo "$CHAVE_B64" | base64 -d > chave.jks
+            printf '%s' "$CHAVE_B64" | tr -d ' \r\n\t"' | base64 -d -i > chave.jks
+            keytool -list -keystore chave.jks -storepass "$CHAVE_SENHA" >/dev/null || { echo "::error::A chave cadastrada no GitHub não abriu (conteúdo ou senha diferente)."; exit 1; }
           else
             echo "::warning::Sem a chave fixa (segredo ANDROID_KEYSTORE_B64). Usando chave temporária: para atualizar será preciso desinstalar o app antes."
             export CHAVE_SENHA=temporaria123
