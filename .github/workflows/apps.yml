@@ -20,7 +20,6 @@ jobs:
         with: { node-version: 20 }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
-      - uses: android-actions/setup-android@v3
       - name: Copiar o app web
         run: node copiar-web.js
       - name: Instalar Capacitor
@@ -44,7 +43,9 @@ jobs:
           sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"$V\"/" android/app/build.gradle
           grep -n "versionCode\|versionName" android/app/build.gradle
       - name: Compilar APK
-        run: cd android && ./gradlew assembleRelease --no-daemon
+        run: |
+          echo "sdk.dir=$ANDROID_HOME" > android/local.properties
+          cd android && ./gradlew assembleRelease --no-daemon
       - name: Assinar APK
         env:
           CHAVE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
