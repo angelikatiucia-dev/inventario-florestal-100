@@ -54,8 +54,15 @@ const CHECKLIST_FASE1 = [
   ['21', 'TAXA E COMPROVANTE', 'Taxa de análise e comprovante de pagamento', null, 'Pendência de taxa (Vale do Verde XX e XXII)'],
 ];
 
+// Histórico da dinâmica (aba Planejamento): seletiva + fogo na mesma área pede o relatório técnico de fogo.
+function historicoDinamica() { return (typeof PI_ !== 'undefined' && PI_.plan?.dinamica?.restricoes) || null; }
+function checklistFase1() {
+  const r = historicoDinamica(), l = [...CHECKLIST_FASE1];
+  if (r?.seletivaFogo.ha > 0) l.push(['22', 'RELATORIO TECNICO DE FOGO', `Relatório técnico de fogo: ${POS.fmt(r.seletivaFogo.ha, 2)} ha com exploração seletiva e fogo na mesma área`, () => docRelatorioFogo(), 'Dinâmica do imóvel (orientação da RT; VALIDAR no TR)']);
+  return l;
+}
 function htmlChecklist(fase, R) {
-  const c = S.projeto.posChecklist || {}, lista = fase === 2 ? checklistFase2(R) : CHECKLIST_FASE1;
+  const c = S.projeto.posChecklist || {}, lista = fase === 2 ? checklistFase2(R) : checklistFase1();
   return `<table class="lista"><tbody>${lista.map(([n, nomeArq, txt, ger, norma]) => { const k = `f${fase}_${n}`;
     return `<tr><td>${n}</td><td>${esc(txt)} <small>(${esc(norma)})</small></td>
     <td>${ger ? '<span class="bom">gerado</span>' : `<label class="confirma" style="margin:0"><input type="checkbox" data-chk="${k}" ${c[k] ? 'checked' : ''}>tenho</label>`}</td></tr>`; }).join('')}</tbody></table>`;
@@ -107,6 +114,37 @@ function docPublicacao(R) {
     { p: 'SÚMULA DE PEDIDO DE LICENÇA', negrito: true, centro: true },
     { p: `${fp(quem)}, CPF/CNPJ ${fp(poaValor('detCpf') || poaValor('propCpf'))}, torna público que requereu à Secretaria de Estado de Meio Ambiente de Mato Grosso (SEMA-MT) a Licença Florestal (LF) para o Plano de Manejo Florestal Sustentável (PMFS) no imóvel ${fp(poaValor('imovel') || S.projeto.imovel)}, município de ${fp(poaValor('municipio'))}, com Área de Manejo Florestal de ${area ? POS.fmt(area, 4) : '[[PREENCHER]]'} ha. Não foi determinado Estudo de Impacto Ambiental.`, justificar: true },
     { p: 'Publicar no Diário Oficial do Estado e em jornal de circulação regional. Anexar ao processo a PÁGINA INTEIRA das duas publicações (NP 165133, item 1).', tam: 9 },
+  ]);
+}
+
+function alertasHistorico() {
+  const r = historicoDinamica(), a = [];
+  if (r?.duplaSeletiva.ha > 0) a.push(`ATENÇÃO: ${POS.fmt(r.duplaSeletiva.ha, 2)} ha com duas explorações seletivas na mesma área. Essa área não pode ser manejada: tire da AMF/UPA antes de protocolar (camada RESTRICAO_HISTORICO).`);
+  if (r?.seletivaFogo.ha > 0) a.push(`ATENÇÃO: ${POS.fmt(r.seletivaFogo.ha, 2)} ha com exploração seletiva e fogo. O relatório técnico de fogo foi incluído para a RT completar.`);
+  return a;
+}
+
+// Relatório técnico de fogo: área com exploração seletiva e fogo (dinâmica do Planejamento). Modelo para a RT completar.
+function docRelatorioFogo() {
+  const d = PI_.plan?.dinamica, r = d?.restricoes, fogo = d?.feicoes?.fogo || [], sel = d?.feicoes?.seletiva || [];
+  const linhas = (fs, tipo) => fs.map(f => [tipo, String(f.ano || ''), POS.fmt(f.areaHa, 4), f.origem || '', f.data ? String(f.data).slice(0, 10).split('-').reverse().join('/') : '']);
+  return DOCX.documento([
+    { p: 'RELATÓRIO TÉCNICO DE ÁREA COM EXPLORAÇÃO SELETIVA E FOGO', negrito: true, centro: true },
+    { p: `${fp(poaValor('imovel') || S.projeto.imovel)} · ${fp(poaValor('municipio'))} · CAR ${fp(poaValor('car'))}`, centro: true },
+    { h: '1. Objetivo', nivel: 2 },
+    { p: 'Apresentar o histórico de exploração seletiva e de fogo na Área de Manejo Florestal (AMF), a avaliação da floresta atingida e a conclusão técnica sobre a inclusão da área no PMFS.', justificar: true },
+    { h: '2. Histórico pela dinâmica de desmatamento (2000 até hoje)', nivel: 2 },
+    { p: `Exploração seletiva: ${POS.fmt(r?.seletivaHa || 0, 2)} ha. Fogo: ${POS.fmt(r?.fogoHa || 0, 2)} ha. Seletiva e fogo na mesma área: ${POS.fmt(r?.seletivaFogo.ha || 0, 2)} ha. Duas seletivas na mesma área: ${POS.fmt(r?.duplaSeletiva.ha || 0, 2)} ha (fora do manejo).` },
+    { tabela: [['Evento', 'Ano', 'Área (ha)', 'Origem da imagem', 'Data'], ...linhas(sel, 'Exploração seletiva'), ...linhas(fogo, 'Fogo')], largura: [2400, 900, 1400, 3000, 1600], fonte: 9 },
+    { p: `Fontes: ${(d?.fontes || []).join('; ') || '[[PREENCHER]]'}. Shapefiles: EXP_SELETIVA, EXP_EVENTUAL e RESTRICAO_HISTORICO (mapa digital).`, tam: 9 },
+    { h: '3. Avaliação de campo da área atingida', nivel: 2 },
+    { p: '[[PREENCHER: data da vistoria, intensidade do fogo (rasteiro ou de copa), estado do sub-bosque e da regeneração natural, árvores comerciais mortas ou danificadas, estoque remanescente estimado.]]', justificar: true },
+    { h: '4. Medidas de proteção e recuperação', nivel: 2 },
+    { p: '[[PREENCHER: aceiros, brigada, vigilância no período de seca, condução da regeneração.]]', justificar: true },
+    { h: '5. Conclusão', nivel: 2 },
+    { p: '[[PREENCHER: a área pode ou não ser incluída na AMF/UPA, com a justificativa técnica.]]', justificar: true },
+    { p: 'Modelo gerado pelo app a partir da dinâmica do Planejamento. Confira os itens exigidos no Termo de Referência vigente da CRF/SUGF.', tam: 8 },
+    ...assinaturas(false),
   ]);
 }
 
@@ -196,22 +234,26 @@ async function pacoteFase2(R) {
   const lista = checklistFase2(R);
   const linhas = await adicionarItens(pk, `${raiz}/PROTOCOLO`, lista, R, 2);
   await arquivosDigitais(pk, raiz, R);
+  if (listaExsicatas(R).length) await pk.add(`${raiz}/EXSICATAS/Relação de material botânico para herbário.docx`, docExsicatas(R));
   await pk.add(`${raiz}/00_LEIA-ME_CHECKLIST.txt`, leiaMe(`2ª FASE (POA / AUTEX) · ${poaValor('imovel') || S.projeto.imovel || ''} · UPA ${R.upa}`, [
     '1. Importe SIMLAM/ArquivoInventario.csv no projeto digital do SIMLAM e baixe o Inventario_Processado. Confira com SIMLAM/Quadros de A a H.xlsx (aba RESUMO).',
     '2. No SIMLAM, gere o Mapa Temático, o Relatório do PMFS e o Mapa Exploratório do Inventário (itens 11, 15 e 16: a SEMA cobrou os três).',
     '3. Revise os .docx da pasta PROTOCOLO, salve em PDF com o mesmo número e assine.',
     '4. Substitua cada "FALTA.txt" pelo PDF assinado.',
+    '5. O 06. ANEXO II é o pedido de aproveitamento de resíduo florestal (IN SEMA 06/2023, TR 08): vai sempre junto com o POA.',
+    '6. Se houver a pasta EXSICATAS, colete o material botânico das árvores indicadas e envie ao herbário antes do protocolo.',
   ], linhas, R));
   return zipar(pk.arqs);
 }
 
 async function pacoteFase1(R) {
   const pk = novoPacote(), raiz = `${nomePasta()}/1ª FASE`;
-  const linhas = await adicionarItens(pk, `${raiz}/E-SAC`, CHECKLIST_FASE1, R, 1);
+  const linhas = await adicionarItens(pk, `${raiz}/E-SAC`, checklistFase1(), R, 1);
   await pk.add(`${raiz}/WORD MANEJO/publicação jornal.docx`, docPublicacao(R));
   const plan = PI_.plan;
   if (plan?.dinamica && plan.car?.zona && typeof PLAN !== 'undefined') {
     try { await pk.add(`${raiz}/mapa digital/DINAMICA.zip`, GEO.gravarZip(PLAN.arquivosDinamica(plan.dinamica, plan.car.zona))); } catch (e) { console.warn(e); }
+    if (plan.dinamica.restricoes?.seletivaFogo.ha > 0) await pk.add(`${raiz}/WORD MANEJO/relatório técnico de fogo.docx`, docRelatorioFogo());
   }
   if (plan?.logistica && plan.car?.zona && typeof PLAN !== 'undefined') {
     try { await pk.add(`${raiz}/INFRAESTRUTURA/INFRAESTRUTURA.zip`, GEO.gravarZip(PLAN.arquivosLogistica(plan.logistica, plan.existentes, plan.car.zona))); } catch (e) { console.warn(e); }
@@ -221,6 +263,7 @@ async function pacoteFase1(R) {
     '2. Junte o comprovante de endereço atualizado, o CTF do proprietário com validade e o croqui de acesso com coordenadas (pendências das duas Vale do Verde).',
     '3. Publique a súmula (WORD MANEJO/publicação jornal.docx) no DOE e no jornal e junte a página inteira.',
     '4. Revise os .docx da pasta E-SAC, salve em PDF com o mesmo número, assine e substitua cada "FALTA.txt".',
+    ...alertasHistorico().map(a => '5. ' + a),
   ], linhas, null));
   return zipar(pk.arqs);
 }
@@ -239,11 +282,11 @@ function itensNotificacao(texto) {
 
 // Sugere a resposta a partir do que o app sabe. Devolve { texto, docs: [nº do checklist ou nome] }.
 function respostaSugerida(item, R) {
-  const t = semAcento(item), v = regra => R.verificacoes.find(x => x.regra === regra);
-  const arv = n => R.lista.find(a => String(a.plaqueta) === String(n));
+  const t = semAcento(item), v = regra => R?.verificacoes.find(x => x.regra === regra);
+  const arv = n => R?.lista.find(a => String(a.plaqueta) === String(n));
   const ok = x => x && x.nivel === 'ok';
   if (/porta.?sement.*(dap|50 cm)|art\. ?37/.test(t)) { const x = v('DAP dos porta-sementes');
-    return { texto: ok(x) ? `Inventário corrigido: todos os ${R.ind.n['Porta Sementes'] || 0} porta-sementes têm DAP igual ou superior a 50 cm (Decreto 1.313/2022, art. 37, II). Seguem o ArquivoInventario e os quadros refeitos.` : `[[AINDA HÁ PENDÊNCIA: ${x?.detalhe || ''}]]`, docs: ['04', '03', 'SIMLAM'] }; }
+    return { texto: ok(x) ? `Inventário corrigido: todos os ${R?.ind.n['Porta Sementes'] || 0} porta-sementes têm DAP igual ou superior a 50 cm (Decreto 1.313/2022, art. 37, II). Seguem o ArquivoInventario e os quadros refeitos.` : `[[AINDA HÁ PENDÊNCIA: ${x?.detalhe || ''}]]`, docs: ['04', '03', 'SIMLAM'] }; }
   // números de árvore citados no item (3 ou mais dígitos que não sejam medidas em cm/m)
   const nums = [...new Set([...t.matchAll(/(?<!\d|\d[.,])(\d{3,})(?!\d|[.,]\d)(?!\s*(?:cm|m\b|ha\b|m3|m³))/g)].map(m => m[1]))].slice(0, 20);
   if (/(dap|altura|diametro)/.test(t) && !nums.length) {
@@ -257,7 +300,10 @@ function respostaSugerida(item, R) {
   if (/quadro.*comercia|comercia.*categoria/.test(t)) return { texto: 'Segue o quadro do número de indivíduos das espécies de interesse comercial por categoria (corte, porta-sementes e remanescentes), no documento "Quadros de A a H".', docs: ['04'] };
   if (/mapa tematico/.test(t)) return { texto: 'Segue o mapa temático do inventário florestal gerado no SIMLAM.', docs: ['11'] };
   if (/relatorio do (projeto|pmfs)/.test(t)) return { texto: 'Segue o Relatório do Projeto de Manejo Florestal Sustentável gerado no SIMLAM.', docs: ['15'] };
-  if (/art de execucao/.test(t)) return { texto: `Segue a ART de execução do PMFS, abrangendo todo o ciclo de corte de ${R.p.ciclo} anos.`, docs: ['02'] };
+  if (/residuo|lenha|galhada/.test(t)) return { texto: `Segue o pedido de aproveitamento de resíduo florestal (Anexo II), com ${R ? POS.fmt(R.ind.residuoSt, 4) + ' st' : '[[PREENCHER]] st'} calculados em ${R?.p.residuoStPorM3 ?? 0.5} st por m³ de tora autorizada, mais a casca, conforme a IN SEMA 06/2023 e o TR 08 SUGF.`, docs: ['06'] };
+  if (/fogo|queimad|incendio/.test(t)) { const r = historicoDinamica();
+    return { texto: r?.seletivaFogo.ha > 0 ? `Segue o relatório técnico de fogo da área com exploração seletiva e fogo (${POS.fmt(r.seletivaFogo.ha, 2)} ha), com o histórico da dinâmica e a avaliação de campo.` : '[[PREENCHER: esclarecimento sobre o fogo na área, com a dinâmica e imagens]]', docs: ['22'] }; }
+  if (/art de execucao/.test(t)) return { texto: `Segue a ART de execução do PMFS, abrangendo todo o ciclo de corte de ${R?.p.ciclo || S.projeto.posParams?.ciclo || 25} anos.`, docs: ['02'] };
   if (/eventos naturais|exploracao incidente/.test(t)) return { texto: 'Segue a declaração das situações de eventos naturais e exploração incidente na UPA, conforme o Decreto 1.313/2022.', docs: ['08'] };
   if (/nomes? cientific|reflora|plantminer/.test(t)) { const x = v('Ocorrência das espécies');
     return { texto: x ? `[[PREENCHER: manifestação técnica com a ocorrência no domínio Floresta em MT, ou troca da identificação]] (${x.detalhe})` : 'As espécies questionadas foram revistas e não constam mais do IF 100% com essa identificação. Seguem o ArquivoInventario e os quadros refeitos.', docs: ['04', 'SIMLAM'] }; }
@@ -288,15 +334,16 @@ function docOficioPendencia(R, np, itens, anexos) {
   ]);
 }
 
-async function pacotePendencia(R) {
-  const P = S.projeto, np = P.posPendencia || {}, fase = np.fase === '1' ? 1 : 2;
+async function pacotePendencia(R, npDado) {
+  const P = S.projeto, np = npDado || P.posPendencia || {}, fase = np.fase === '1' ? 1 : 2;
+  if (fase === 2 && !R) throw new Error('A resposta da 2ª fase precisa do inventário processado.');
   const itensTxt = itensNotificacao(np.itens);
   if (!itensTxt.length) throw new Error('Cole os itens da notificação.');
   const sugest = itensTxt.map(p => ({ pendencia: p, ...respostaSugerida(p, R) }));
-  const lista = fase === 2 ? checklistFase2(R) : CHECKLIST_FASE1;
+  const lista = fase === 2 ? checklistFase2(R) : checklistFase1();
   const extras = { oficio1: ['Ofício das partes e relação jurídica', () => docOficioFase1(R)], pub: ['Publicação DOE e jornal (página inteira)', null], croqui: ['Croqui de localização', null],
     end: ['Comprovante de endereço', null], ctf: ['CTF IBAMA', null], SIMLAM: ['ArquivoInventario.csv (SIMLAM)', null] };
-  const docs = [...new Set(sugest.flatMap(s => s.docs))];
+  const docs = [...new Set([...sugest.flatMap(s => s.docs), ...(fase === 2 ? ['06'] : [])])]; // o pedido de resíduo vai sempre na 2ª fase
   const pk = novoPacote(), raiz = `${nomePasta()}/${fase}ª FASE/PENDENCIA NP ${np.numero || ''}`.trim(), anexos = [];
   let n = 2;
   for (const d of docs) {

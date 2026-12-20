@@ -108,6 +108,12 @@ const POS = (() => {
       porUt: uts.map(u => ({ ut: u, area: +areasUt[u] || null, cat: Object.fromEntries(cats.map(c => [c, porUt[u][c] || vazio()])) })),
       classesCorte: especies.filter(e => e.cat.Corte).map(e => [e.nome, ...classes.map(c => e.classes[c] || ''), e.cat.Corte.n]),
       classesTotal: ['Total Geral', ...classes.map(c => especies.reduce((s, e) => s + (e.classes[c] || 0), 0)), g('Corte').n],
+      // espécies ameaçadas (Portaria MMA 148/2022): VU pode ser cortada com 15% e 4 árv./100 ha de porta-sementes (IN MMA 01/2015); CR/EN ficam
+      vulneraveis: especies.filter(e => arv.some(a => a.nome === e.nome && (a.vulneravel || a.ameaca))).map(e => {
+        const a0 = arv.find(a => a.nome === e.nome), corte = e.cat.Corte?.n || 0, ps = e.cat['Porta Sementes']?.n || 0, rem = e.cat.Remanescente?.n || 0;
+        const exig = corte && area > 0 ? Math.ceil(Math.max((corte + ps) * p.psPctVU / 100, area * p.psPor100haVU / 100)) : null;
+        return { nome: e.nome, cientifico: e.cientifico, ameaca: a0.ameaca || 'VU', proibida: !!a0.proibida, corte, ps, rem, exigidos: exig, ok: a0.proibida ? !corte : exig == null || ps >= exig };
+      }),
       toras: uts.map(u => ({ ut: u, area: +areasUt[u] || null,
         linhas: especies.filter(e => e.porUt[u]?.Corte).map(e => ({ cientifico: e.cientifico, nome: e.nome, vsc: e.porUt[u].Corte.vsc, n: e.porUt[u].Corte.n })) })),
     };
@@ -160,6 +166,12 @@ const POS = (() => {
       }
       add(falta.length ? 'erro' : 'ok', 'Porta-sementes por espécie', falta.length ? `Faltam porta-sementes: ${falta.slice(0, 12).join('; ')}${falta.length > 12 ? '…' : ''}.` : `Todas as espécies de corte mantêm ${p.psPct}% e ${p.psPor100ha} árv./100 ha.`, 'CONAMA 406/2009, art. 4º, II');
       add(rara.length ? 'erro' : 'ok', 'Espécies raras com corte', rara.length ? `Espécies com até ${p.abundMinPor100ha} árv./100 ha acima do DMC e marcadas para corte: ${rara.slice(0, 12).join('; ')}.` : `Nenhuma espécie de corte com abundância de até ${p.abundMinPor100ha} árv./100 ha.`, 'CONAMA 406/2009, art. 4º, III');
+    }
+
+    // espécies vulneráveis com corte: regra própria de porta-sementes
+    const vuCorte = q.vulneraveis.filter(x => !x.proibida && x.corte);
+    if (vuCorte.length) { const f = vuCorte.filter(x => !x.ok);
+      add(f.length ? 'erro' : 'alerta', 'Espécies vulneráveis (VU)', f.length ? `Vulneráveis sem porta-sementes suficientes (${p.psPctVU}% e ${p.psPor100haVU} árv./100 ha): ${f.map(x => `${x.nome} (${x.ps} de ${x.exigidos})`).join('; ')}.` : `${vuCorte.length} espécie(s) vulnerável(is) com corte e porta-sementes suficientes: ${vuCorte.map(x => x.nome).join(', ')}. Vão no quadro de vulneráveis e na relação de exsicatas.`, 'Portaria MMA 148/2022; IN MMA 01/2015');
     }
 
     // porta-sementes com DAP abaixo de 50 cm (Decreto 1.313/2022, art. 37, II)

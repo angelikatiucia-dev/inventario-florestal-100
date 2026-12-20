@@ -84,7 +84,7 @@ function piLista(nUpa) {
       const e = esp(r.codEsp) || {}, st = statusEspecie(e), lon = POS.gmsParaDec(r.lonGms), lat = POS.gmsParaDec(r.latGms);
       const utm = lat != null && lon != null ? CALC.geoParaUtm(lat, lon, z) : null;
       const dap = r.dap ?? (r.cap ? CALC.dap(r.cap) : null);
-      return { ...r, dap, nome: e.nome || String(r.codEsp), cientifico: e.cientifico || '', dmc: +e.dmc || 50, proibida: st.proibida, vulneravel: st.vulneravel,
+      return { ...r, dap, nome: e.nome || String(r.codEsp), cientifico: e.cientifico || '', dmc: +e.dmc || 50, proibida: st.proibida, vulneravel: st.vulneravel, ameaca: st.ameaca,
         E: utm?.E ?? null, N: utm?.N ?? null, lat, lon, codSema: e.codSema || r.codEsp };
     });
   }
@@ -92,7 +92,7 @@ function piLista(nUpa) {
     const r = calcular(a), e = esp(a.codEsp) || {}, st = statusEspecie(e);
     return { upa: a.upa, ut: a.ut, faixa: a.faixa, plaqueta: a.plaqueta, categoria: a.categoria, codEsp: a.codEsp, codSema: e.codSema || a.codEsp, nome: e.nome || String(a.codEsp), cientifico: e.cientifico || '',
       cap: a.cap, dap: r.dap, altura: a.altura, vcc: r.vcc, vsc: r.vsc, ab: r.ab, sf: a.sf, qf: a.qf, finalidade: a.finalidade, dmc: +e.dmc || 50,
-      proibida: st.proibida, vulneravel: st.vulneravel, E: r.calc?.E ?? null, N: r.calc?.N ?? null, lat: r.geo?.lat ?? null, lon: r.geo?.lon ?? null, pendente: !!a.pendenteId };
+      proibida: st.proibida, vulneravel: st.vulneravel, ameaca: st.ameaca, E: r.calc?.E ?? null, N: r.calc?.N ?? null, lat: r.geo?.lat ?? null, lon: r.geo?.lon ?? null, pendente: !!a.pendenteId };
   });
 }
 
@@ -243,15 +243,15 @@ async function telaPosInventario() {
     <h3>5. Exportar para o protocolo</h3>
     <p class="dica">As pastas seguem o modelo das fazendas Vale do Verde XX e XXII: <b>E-SAC</b> (1ª fase), <b>PROTOCOLO</b> numerado, <b>SIMLAM</b>, <b>MAPA DIGITAL</b> e <b>INFRAESTRUTURA</b> (2ª fase). O que o app gera já vem com o número; o que vem de fora fica marcado como FALTA.</p>
     <button class="grande" id="pi-fase2"><b>⬇ 2ª fase: POA / AUTEX (.zip)</b></button>
-    <button class="grande" id="pi-fase1"><b>⬇ 1ª fase: Licença Florestal / E-SAC (.zip)</b></button>
+    <p class="dica">A 1ª fase (Licença Florestal / E-SAC) agora fica na aba <b>1ª fase</b>, porque pode ser protocolada antes do inventário 100%.</p>
     <details><summary>Documentos avulsos</summary>
     <button class="grande" id="pi-form2">Formulário II: roteiro do POA (Anexo III) (.docx)</button>
     <button class="grande" id="pi-quadros">Quadros de A a H (.docx)</button>
     <button class="grande" id="pi-quadrosx">Quadros de A a H (.xlsx)</button>
     <button class="grande" id="pi-toras">Quadros de volume de toras por UT (.docx)</button>
     <button class="grande" id="pi-residuo">Anexo II: resíduo florestal (.docx)</button>
+    <button class="grande" id="pi-exsic">Relação de exsicatas para herbário (.docx)</button>
     <button class="grande" id="pi-eventos">Declaração de eventos naturais e exploração incidente na UPA (.docx)</button>
-    <button class="grande" id="pi-oficio1">Ofício da 1ª fase: partes e relação jurídica (.docx)</button>
     <button class="grande" id="pi-csvout">SIMLAM: ArquivoInventario.csv (importador)</button>
     </details>
 
@@ -265,8 +265,7 @@ async function telaPosInventario() {
 
     <h3>Checklist da 2ª fase</h3>
     ${htmlChecklist(2, R)}
-    <h3>Checklist da 1ª fase</h3>
-    ${htmlChecklist(1, R)}` : ''}`;
+` : ''}`;
 
   el.querySelectorAll('[data-fonte]').forEach(b => b.onclick = () => { PI_.fonte = b.dataset.fonte; telaPosInventario(); });
   if ($('#pi-csv')) $('#pi-csv').onchange = async e => {
@@ -304,14 +303,13 @@ async function telaPosInventario() {
   $('#pi-quadrosx').onclick = () => baixar(nome('QUADROS_DE_A_A_H') + '.xlsx', xlsxQuadros(R));
   $('#pi-toras').onclick = () => baixar(nome('QUADROS_VOLUME_TORAS_UT') + '.docx', docToras(R), 'application/octet-stream');
   $('#pi-eventos').onclick = () => baixar(nome('DECLARACAO_EVENTOS_NATURAIS') + '.docx', docDeclaracaoEventos(R), 'application/octet-stream');
-  $('#pi-oficio1').onclick = () => baixar(nome('OFICIO_FASE1') + '.docx', docOficioFase1(R), 'application/octet-stream');
+  $('#pi-exsic').onclick = () => baixar(nome('EXSICATAS') + '.docx', docExsicatas(R), 'application/octet-stream');
   $('#pi-csvout').onclick = () => baixar('ArquivoInventario.csv', csvSimlam(R.lista));
   const gerar = async (fn, base) => {
     try { const b = await fn(R); baixar(nome(base) + '.zip', b, 'application/zip'); avisar('Pacote gerado. Revise os .docx, salve em PDF, assine e protocole.'); }
     catch (err) { console.error(err); avisar('Erro ao gerar o pacote: ' + err.message, 'erro'); }
   };
   $('#pi-fase2').onclick = () => gerar(pacoteFase2, '2a_FASE_POA');
-  $('#pi-fase1').onclick = () => gerar(pacoteFase1, '1a_FASE_LF');
   $('#pi-pend').onclick = () => gerar(pacotePendencia, 'PENDENCIA_NP' + (P.posPendencia?.numero || '').replace(/\D+/g, ''));
   el.querySelectorAll('[data-np]').forEach(i => i.onchange = async () => { P.posPendencia = { ...(P.posPendencia || {}), [i.dataset.np]: i.value }; await salvarProjeto(); });
 }
@@ -382,20 +380,58 @@ function docFormularioII(R) {
   return DOCX.documento(blocos);
 }
 
+// Pedido de aproveitamento de resíduo florestal: vai sempre na 2ª fase e nas respostas de NP (IN SEMA 06/2023; TR 08 SUGF).
 function docResiduos(R) {
-  const I = R.ind, base = I.residuoBase === 'vsc' ? 'VSC' : 'VCC';
+  const I = R.ind, base = I.residuoBase === 'vsc' ? 'VSC' : 'VCC', vsc = I.corteVsc || 0, vcc = I.corteVcc || 0, casca = Math.max(0, vcc - vsc);
+  const quem = poaValor('detNome') || poaValor('propNome'), f = v => v || '[[PREENCHER]]';
   return DOCX.documento([
-    { p: 'QUANTIFICAÇÃO E METODOLOGIA PARA A EXTRAÇÃO DE RESÍDUO DA EXPLORAÇÃO FLORESTAL', negrito: true, centro: true },
+    { p: 'ANEXO II · PEDIDO DE APROVEITAMENTO DE RESÍDUO DA EXPLORAÇÃO FLORESTAL', negrito: true, centro: true },
     { p: `${poaValor('imovel') || S.projeto.imovel || ''} · UPA ${R.upa} · ${POS.fmt(I.area, 4)} ha`, centro: true },
-    { h: '1. Quantificação do volume', nivel: 2 },
-    { p: `Toda árvore abatida gera galhada, sapopemas e pontas com material lenhoso aproveitável. Conforme a IN SEMA 06/2023 e o TR 08 SUGF, sem estudo de cubagem e sem vistoria é permitido o aproveitamento de até ${br(R.p.residuoStPorM3)} st de resíduo por m³ de tora autorizada, mais a casca prevista nas normas. Esse volume não entra na intensidade de corte.`, justificar: true },
-    { h: '2. Metodologia de extração', nivel: 2 },
-    { p: 'Após o corte e o arraste das toras em cada faixa, a equipe de resíduos traça a galhada e as sapopemas com motosserra em peças de até 1,20 m, levadas até as trilhas de arraste e daí à esplanada. Na esplanada o material é carregado com pá carregadeira e transportado com GF2 emitida no SISFLORA 2.0.', justificar: true },
-    { h: '3. Volume solicitado', nivel: 2 },
-    { p: 'Quadro 01: volume total de lenha/resíduo aproveitável', negrito: true },
-    { tabela: [[`Volume total de corte (${base}, m³)`, `Volume sem vistoria (${br(R.p.residuoStPorM3)} st/m³)`, 'st por ha'], [n4(I.residuoBaseVol), n4(I.residuoSt), n4(I.residuoStHa)]], largura: [3200, 3200, 3200] },
+    { h: '1. Pedido', nivel: 2 },
+    { p: `${f(quem)}, detentor do PMFS do imóvel ${f(poaValor('imovel') || S.projeto.imovel)}, Licença Florestal/processo ${f(poaValor('protocoloLf'))}, solicita à SEMA-MT a autorização para o aproveitamento de ${POS.fmt(I.residuoSt, 4)} st de resíduo florestal (galhada, sapopemas e pontas) gerado pela exploração da UPA ${R.upa}, junto com a AUTEX do POA, conforme a IN SEMA 06/2023 e o TR 08 SUGF.`, justificar: true },
+    { h: '2. Quantificação do volume', nivel: 2 },
+    { p: `Sem estudo de cubagem e sem vistoria é permitido o aproveitamento de até ${br(R.p.residuoStPorM3)} st de resíduo por m³ de tora autorizada, mais a casca (10%) prevista na norma (IN SEMA 06/2023). Esse volume não entra na intensidade de corte. O cálculo usa o volume de corte com casca (${base}), como nos Anexos II aprovados.`, justificar: true },
+    { p: 'Quadro 01: volume de resíduo solicitado', negrito: true },
+    { tabela: [['Tora sem casca (VSC, m³)', 'Casca 10% (m³)', `Base do cálculo (${base}, m³)`, `Resíduo (${br(R.p.residuoStPorM3)} st/m³)`, 'st por ha'],
+      [n4(vsc), n4(casca), n4(I.residuoBaseVol), n4(I.residuoSt), n4(I.residuoStHa)]], largura: [2000, 1700, 2100, 2100, 1700] },
     { p: 'Acima desse volume é exigido laudo técnico com estudo de cubagem e vistoria (TR 08 SUGF).', tam: 9 },
+    { h: '3. Metodologia de extração', nivel: 2 },
+    { p: 'Após o corte e o arraste das toras em cada faixa, a equipe de resíduos traça a galhada e as sapopemas com motosserra em peças de até 1,20 m, levadas até as trilhas de arraste e daí à esplanada. Na esplanada o material é carregado com pá carregadeira e transportado com GF2 emitida no SISFLORA 2.0, em estéreo (st).', justificar: true },
+    { h: '4. Destino', nivel: 2 },
+    { p: '[[PREENCHER: destinatário (CC-SEMA) e uso do resíduo: lenha, carvão, energia.]]', justificar: true },
+    { p: `\n${new Date().toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' })}.` },
+    ...assinaturas(true),
   ]);
+}
+
+function linhasVulneraveis(R) {
+  return [['Espécie', 'Nome científico', 'Ameaça', 'Corte', 'Porta Sementes', 'Remanescente', 'PS exigidos', 'Situação'],
+    ...R.quadros.vulneraveis.map(x => [x.nome, x.cientifico, x.ameaca, x.corte, x.ps, x.rem, x.proibida ? 'proibida de corte' : x.exigidos ?? '—', x.ok ? 'ok' : 'PENDENTE'])];
+}
+
+// Material botânico (exsicatas) para o herbário: espécies que a SEMA costuma questionar ou que exigem identificação segura.
+function listaExsicatas(R) {
+  const motivos = new Map(), add = (nome, cient, m) => { const k = nome; if (!motivos.has(k)) motivos.set(k, { nome, cientifico: cient, motivos: new Set(), arv: [] }); motivos.get(k).motivos.add(m); };
+  for (const a of R.lista) {
+    if (a.vulneravel || a.ameaca) add(a.nome, a.cientifico, `ameaçada ${a.ameaca || 'VU'} (Portaria MMA 148/2022)`);
+    if (POS.OCORRENCIA_QUESTIONADA.some(n => String(a.cientifico || '').toLowerCase().startsWith(n.toLowerCase()))) add(a.nome, a.cientifico, 'ocorrência questionada pela SEMA (REFLORA)');
+    if (POS.cientificoIncompleto(a.cientifico)) add(a.nome, a.cientifico, 'nome científico incompleto');
+    if (a.pendente) add(a.nome, a.cientifico, 'identificação pendente no app');
+  }
+  for (const x of motivos.values()) x.arv = R.lista.filter(a => a.nome === x.nome).sort((a, b) => (b.categoria === 'Corte') - (a.categoria === 'Corte')).slice(0, 3);
+  return [...motivos.values()];
+}
+function docExsicatas(R) {
+  const L = listaExsicatas(R), gms = v => v == null ? '' : CALC.gms(v);
+  return DOCX.documento([
+    { p: 'RELAÇÃO DE MATERIAL BOTÂNICO (EXSICATAS) PARA HERBÁRIO', negrito: true, centro: true },
+    { p: `${poaValor('imovel') || S.projeto.imovel || ''} · UPA ${R.upa}`, centro: true },
+    { p: 'Coletar ramos férteis (flor ou fruto) ou, na falta, ramos estéreis com folhas e casca de cada espécie abaixo, das árvores indicadas, prensar e enviar ao herbário para confirmar a identificação. O número do tombo vai na resposta à SEMA.', justificar: true },
+    L.length ? { tabela: [['Espécie', 'Nome científico', 'Motivo', 'Árvores para coleta (nº, categoria, coordenada)', 'Nº do tombo'],
+      ...L.map(x => [x.nome, x.cientifico || '[[PREENCHER]]', [...x.motivos].join('; '), x.arv.map(a => `nº ${a.plaqueta} (${a.categoria}${a.lat != null ? `, ${gms(a.lat)} ${gms(a.lon)}` : ''})`).join('\n'), '[[PREENCHER]]'])],
+      largura: [1800, 2200, 2400, 3600, 1200], fonte: 8 } : { p: 'Nenhuma espécie precisa de coleta nesta UPA.' },
+    { p: 'Herbário de destino: [[PREENCHER]]. Coletor: [[PREENCHER]]. Data: [[PREENCHER]].' },
+  ], { paisagem: true });
 }
 
 function linhasQuadro(cab, linhas, total, div) {
@@ -430,6 +466,9 @@ function docQuadros(R) {
   );
   B.push({ p: 'Número de indivíduos das espécies de interesse comercial (com árvores de corte) por categoria', negrito: true },
     { tabela: [['Espécie', 'Corte', 'Porta Sementes', 'Remanescente', 'Total'], ...q.comerciais, ['Total Geral', ...[1, 2, 3, 4].map(i => q.comerciais.reduce((s, l) => s + l[i], 0))]], largura: larg(5), negritoUltima: true });
+  B.push({ p: 'Espécies ameaçadas (Portaria MMA 148/2022) e porta-sementes exigidos', negrito: true },
+    q.vulneraveis.length ? { tabela: linhasVulneraveis(R), largura: [2400, 2600, 900, 1000, 1100, 1300, 1300, 1300] } : { p: 'Nenhuma espécie ameaçada no inventário desta UPA.' },
+    { p: `VU: corte permitido mantendo ${R.p.psPctVU}% das árvores aptas e ao menos ${R.p.psPor100haVU} árv./100 ha como porta-sementes (IN MMA 01/2015). CR e EN: proibidas de corte.`, tam: 8 });
   if (q.porUt.length > 1) B.push({ p: 'Número de indivíduos por UT', negrito: true },
     { tabela: [['UT', ...q.catsTodas, 'Total'], ...q.porUt.map(u => [String(u.ut), ...q.catsTodas.map(c => u.cat[c].n), q.catsTodas.reduce((s, c) => s + u.cat[c].n, 0)])], largura: larg(q.catsTodas.length + 2) });
   B.push(
@@ -471,6 +510,7 @@ function xlsxQuadros(R) {
     { nome: 'f AREA BASAL HA', linhas: a > 0 ? num_(linhasQuadro(cabCat, q.abasal, q.abasalTotal, a)) : [['Informe a área da UPA']] },
     { nome: 'g INDIVIDUOS', linhas: [['Espécie', ...q.catsTodas, 'Total Geral'], ...q.individuos, q.individuosTotal] },
     { nome: 'g COMERCIAIS', linhas: [['Espécie', 'Corte', 'Porta Sementes', 'Remanescente', 'Total'], ...q.comerciais] },
+    { nome: 'AMEACADAS', linhas: linhasVulneraveis(R) },
     { nome: 'h CLASSES DAP', linhas: [['Espécie', ...q.classes, 'Total Geral'], ...q.classesCorte, q.classesTotal] },
     { nome: 'POR UT', linhas: num_([['UT', 'Área (ha)', ...q.catsTodas.flatMap(c => [`${c} N`, `${c} VSC`, `${c} AB`])], ...q.porUt.map(u => [u.ut, u.area || '', ...q.catsTodas.flatMap(c => [u.cat[c].n, n4(u.cat[c].vsc), n4(u.cat[c].ab)])])]) },
     { nome: 'TORAS POR UT', linhas: num_([['UT', 'Nome científico', 'Nome popular', 'Nº árvores', 'VSC (m³)'], ...q.toras.flatMap(u => u.linhas.map(l => [u.ut, l.cientifico, l.nome, l.n, n4(l.vsc)]))]) },

@@ -139,6 +139,8 @@ function mostrarUsuarioNoTopo() {
   document.querySelector('nav button[data-aba="planejamento"]').hidden = !(ehAdmin && window.florestDesktop);
   // Pós-inventário: administrador (melhor no computador, mas funciona em qualquer aparelho)
   document.querySelector('nav button[data-aba="posinventario"]').hidden = !ehAdmin;
+  // 1ª fase: pode ser protocolada antes do inventário 100%
+  document.querySelector('nav button[data-aba="primeirafase"]').hidden = !ehAdmin;
 }
 
 // Seção de usuários (só administrador) — fica no topo da aba Projeto.

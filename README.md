@@ -71,6 +71,14 @@ Na aba **Projeto** escolha **PMFS** ou **PEF** e informe a área (AMF no PMFS, �
 - Planilha primitiva (.xlsx).
 - Parcelas no modelo SIMLAM (.xlsx).
 
+## Ordem das abas (1.0.11)
+Projeto, Planejamento, 1ª fase, Mapa, Coleta, Árvores, Identificar, Parcelas, Cubagem, Exportar e Pós-inventário.
+
+## 1ª fase (aba nova na versão 1.0.11, só para administrador)
+A Licença Florestal pode ser protocolada antes do inventário 100%, o que adianta a aprovação. A aba reúne os dados do imóvel e das partes, o histórico de exploração seletiva e fogo vindo da dinâmica do Planejamento, o checklist da pasta E-SAC (01 a 21), o pacote `.zip` da 1ª fase, o ofício das partes, a súmula de publicação e a resposta a notificação da 1ª fase.
+
+**Histórico da área (dinâmica do Planejamento):** o app guarda, por área, quantas explorações seletivas e quantos fogos aconteceram. Duas seletivas na mesma área: a área não pode entrar no manejo (sai da AMF/UPA). Seletiva e fogo na mesma área: o app inclui o relatório técnico de fogo (item 22) para a RT completar. A camada `RESTRICAO_HISTORICO` vai no DINAMICA.zip. Regra informada pela RT; a norma exata ainda precisa ser confirmada.
+
 ## Pós-inventário (aba nova na versão 1.0.11, só para administrador)
 Depois do levantamento 100%, a aba **Pós-inventário** faz o processamento, preenche os termos de referência e organiza os arquivos para o protocolo no SIMLAM.
 
@@ -78,13 +86,13 @@ Depois do levantamento 100%, a aba **Pós-inventário** faz o processamento, pre
 
 **Processamento (TR 02 SUGF, Formulário II):** nº de árvores e área basal por categoria, CAP de corte e de porta-semente, intensidade em área basal, volume de corte com e sem casca (total e por ha), estoque futuro = volume remanescente (m³/ha) + ciclo × 0,86, resíduo sem vistoria = 0,5 st × VCC de corte (como no Anexo II aprovado). Conferido com os Quadros de A a H aprovados da Faz. São Paulo (mesmos valores).
 
-**Conferência antes do protocolo:** plaquetas repetidas, corte abaixo do DMC, espécie proibida marcada para corte, intensidade acima de 30 m³/ha (UPA e UT), porta-sementes por espécie (10% e 3 árv./100 ha), espécies com até 3 árv./100 ha marcadas para corte, nome científico incompleto, árvores sem coordenada e infraestrutura acima de 2% da UPA. Também confere o que a SEMA já cobrou nas notificações das fazendas Vale do Verde: porta-semente com DAP abaixo de 50 cm (Decreto 1.313/2022, art. 37, II), DAP abaixo de 25 cm, altura abaixo de 4 m, espécies com ocorrência questionada no REFLORA, UT sem corte e, com o mapa carregado, árvore fora da UPA, árvore em APP e porta-semente/remanescente dentro de esplanada.
+**Conferência antes do protocolo:** plaquetas repetidas, corte abaixo do DMC, espécie proibida marcada para corte, intensidade acima de 30 m³/ha (UPA e UT), porta-sementes por espécie (10% e 3 árv./100 ha), espécies com até 3 árv./100 ha marcadas para corte, nome científico incompleto, árvores sem coordenada e infraestrutura acima de 2% da UPA. Espécies vulneráveis (VU, Portaria MMA 148/2022) com corte precisam de 15% e 4 árv./100 ha de porta-sementes e saem num quadro próprio; as ameaçadas, as de ocorrência questionada e as de nome incompleto entram na relação de exsicatas para herbário. Também confere o que a SEMA já cobrou nas notificações das fazendas Vale do Verde: porta-semente com DAP abaixo de 50 cm (Decreto 1.313/2022, art. 37, II), DAP abaixo de 25 cm, altura abaixo de 4 m, espécies com ocorrência questionada no REFLORA, UT sem corte e, com o mapa carregado, árvore fora da UPA, árvore em APP e porta-semente/remanescente dentro de esplanada.
 
-**Termos de referência (Word editável):** Formulário II (roteiro do POA), Quadros de A a H (também em .xlsx, com o quadro das espécies comerciais por categoria), quadros de volume de toras por UT, Anexo II de resíduo, declaração de eventos naturais e exploração incidente, ofício das partes e da relação jurídica e a publicação para DOE e jornal. Os números do inventário entram sozinhos; o que o app não sabe sai em amarelo como PREENCHER. Os dados do proprietário, do detentor e da RT ficam salvos no projeto.
+**Termos de referência (Word editável):** Formulário II (roteiro do POA), Quadros de A a H (também em .xlsx, com o quadro das espécies comerciais por categoria), quadros de volume de toras por UT, Anexo II (pedido de aproveitamento de resíduo, sempre incluído na 2ª fase e nas respostas de NP da 2ª fase: 0,5 st por m³ de tora autorizada, mais a casca, IN SEMA 06/2023 e TR 08), declaração de eventos naturais e exploração incidente, ofício das partes e da relação jurídica e a publicação para DOE e jornal. Os números do inventário entram sozinhos; o que o app não sabe sai em amarelo como PREENCHER. Os dados do proprietário, do detentor e da RT ficam salvos no projeto.
 
 **Exportação para o protocolo (.zip), no modelo das pastas da Vale do Verde XX e XXII:**
 - **2ª fase (POA/AUTEX):** `Manejo <IMÓVEL>/2ª FASE/PROTOCOLO/` com os documentos numerados de 01 a 18+ na ordem do protocolo (os gerados pelo app já em .docx; os que vêm de fora como `NN. nome - FALTA.txt`, que somem quando marcados como prontos no checklist), `SIMLAM/` (ArquivoInventario.csv, quadros, diagnóstico, planilha primitiva, parcelas), `MAPA DIGITAL/` (shapefile do inventário e das parcelas em SIRGAS 2000) e `INFRAESTRUTURA/` (do Planejamento, no computador).
-- **1ª fase (Licença Florestal/e-SAC):** `1ª FASE/E-SAC/` de 01 a 21 (ofício e publicação gerados), `WORD MANEJO/` e `mapa digital/` (dinâmica, do Planejamento).
+- **1ª fase (Licença Florestal/e-SAC):** na aba 1ª fase. `1ª FASE/E-SAC/` de 01 a 21 (ofício e publicação gerados; 22 relatório de fogo quando houver), `WORD MANEJO/` e `mapa digital/` (dinâmica, do Planejamento).
 - **Resposta a notificação (NP):** cole os itens da NP; o app monta o ofício de atendimento item por item com a resposta sugerida (e o que ainda está pendente em amarelo) e junta só os documentos refeitos que cada item pede.
 
 O app não assina nem protocola: a RT revisa os .docx, salva em PDF numerado, assina (.p7s) e protocola no SIMLAM/e-SAC.

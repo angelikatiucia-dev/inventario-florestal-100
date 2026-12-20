@@ -189,12 +189,12 @@ function validar(a, novo) {
 
 // ---------- telas ----------
 function mostrarAba(nome) {
-  if ((nome === 'projeto' || nome === 'planejamento' || nome === 'posinventario') && S.usuario?.papel !== 'admin') nome = 'coleta';
+  if ((nome === 'projeto' || nome === 'planejamento' || nome === 'posinventario' || nome === 'primeirafase') && S.usuario?.papel !== 'admin') nome = 'coleta';
   if (nome === 'planejamento' && !window.florestDesktop) nome = 'coleta';
-  document.body.classList.toggle('largo', nome === 'planejamento' || nome === 'posinventario');
+  document.body.classList.toggle('largo', nome === 'planejamento' || nome === 'posinventario' || nome === 'primeirafase');
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('ativo', b.dataset.aba === nome));
   document.querySelectorAll('section.aba').forEach(s => s.hidden = s.id !== 'aba-' + nome);
-  ({ mapa: telaMapa, coleta: telaColeta, arvores: telaArvores, identificar: telaIdentificar, cubagem: telaCubagem, parcelas: telaParcelas, projeto: telaProjeto, exportar: telaExportar, planejamento: telaPlanejamento, posinventario: telaPosInventario })[nome]();
+  ({ mapa: telaMapa, coleta: telaColeta, arvores: telaArvores, identificar: telaIdentificar, cubagem: telaCubagem, parcelas: telaParcelas, projeto: telaProjeto, exportar: telaExportar, planejamento: telaPlanejamento, posinventario: telaPosInventario, primeirafase: telaPrimeiraFase })[nome]();
   if (nome === 'coleta' || nome === 'mapa' || nome === 'parcelas' || TRILHA.ativa) iniciarGps(); else pararGps();
 }
 

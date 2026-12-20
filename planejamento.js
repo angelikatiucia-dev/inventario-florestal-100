@@ -216,8 +216,17 @@ async function plGerarDinamica() {
     plProgresso('Classificando e gerando os polígonos…'); await new Promise(ok => setTimeout(ok, 30));
     const din = PLAN.dinamica(PL.g, PL.m, { perda: PL.r.perda, cobertura2000: PL.r.cobertura, ndvi: PL.r.ndvi, alertas: [...semaDin, ...inpe.alertas, ...PL.d.importados] }, PL.d.params);
     PL.r.dinClasse = din.classe; PL.cache.dinamica = null;
-    PL.d.dinamica = { tabela: din.tabela, feicoes: din.feicoes, alertasLegais: din.alertasLegais, floresta2000Ha: din.floresta2000Ha, fontes, em: new Date().toISOString() };
+    PL.d.dinamica = { tabela: din.tabela, feicoes: din.feicoes, alertasLegais: din.alertasLegais, floresta2000Ha: din.floresta2000Ha, restricoes: din.restricoes, fontes, em: new Date().toISOString() };
   });
+}
+// Regra da RT: duas seletivas na mesma área = fora do manejo; uma seletiva + fogo = relatório técnico de fogo na 1ª fase.
+function plHistoricoManejo(din) {
+  const r = din.restricoes; if (!r) return '<p class="dica">Gere a dinâmica de novo para ver o histórico de seletiva e fogo por área.</p>';
+  return `<table class="lista"><tr><th>Histórico para o manejo</th><th>Área (ha)</th><th>O que fazer</th></tr>
+    <tr><td>Exploração seletiva (qualquer ano)</td><td>${plHa(r.seletivaHa)}</td><td>${r.seletivaHa > 0 ? 'Informar na 1ª fase (exploração seletiva anterior)' : '—'}</td></tr>
+    <tr><td>Fogo (qualquer ano)</td><td>${plHa(r.fogoHa)}</td><td>${r.fogoHa > 0 ? 'Informar na 1ª fase' : '—'}</td></tr>
+    <tr><td><b>Duas seletivas na mesma área</b></td><td>${plHa(r.duplaSeletiva.ha)}</td><td>${r.duplaSeletiva.ha > 0 ? '<b>Não pode manejar: tirar da AMF/UPA</b>' : 'ok'}</td></tr>
+    <tr><td><b>Seletiva + fogo na mesma área</b></td><td>${plHa(r.seletivaFogo.ha)}</td><td>${r.seletivaFogo.ha > 0 ? '<b>Apresentar o relatório técnico de fogo</b>' : 'ok'}</td></tr></table>`;
 }
 function plExportarDinamica() {
   const din = PL.d.dinamica; if (!din) return;
@@ -416,7 +425,7 @@ function plRelatorio() {
 ${d.sema ? `<h2>1b. Base da SEMA-MT (geoportal)</h2>${plSemaHtml(d)}` : ''}
 <h2>2. Dinâmica de desmatamento (2000 até hoje)</h2>${din ? `<p>Floresta em 2000 dentro do imóvel: <b>${plHa(din.floresta2000Ha)} ha</b>.</p>
 <table><tr><th>Ano</th><th>Desmate (ha)</th><th>Exploração seletiva (ha)</th><th>Fogo (ha)</th></tr>${anos.map(a => `<tr><td>${a}</td><td>${plHa(din.tabela[a].desmate)}</td><td>${plHa(din.tabela[a].seletiva)}</td><td>${plHa(din.tabela[a].fogo)}</td></tr>`).join('')}</table>
-${din.alertasLegais.map(a => `<div class="alerta">${esc(a)}</div>`).join('')}<p class="dica">Fontes: ${din.fontes.map(esc).join('; ')}. Arquivos: DESMATE, EXP_SELETIVA e EXP_EVENTUAL.</p>` : '<p>Não gerada.</p>'}
+${plHistoricoManejo(din)}${din.alertasLegais.map(a => `<div class="alerta">${esc(a)}</div>`).join('')}<p class="dica">Fontes: ${din.fontes.map(esc).join('; ')}. Arquivos: DESMATE, EXP_SELETIVA e EXP_EVENTUAL.</p>` : '<p>Não gerada.</p>'}
 <h2>3. Matrícula</h2>${mat ? `<table>${linha('Matrícula', esc(mat.numero))}${linha('CNM', esc(mat.cnm))}${linha('Área na matrícula', esc(mat.area) + (mat.area ? ' ha' : ''))}${linha('Município', esc(mat.municipio))}${linha('Atos encontrados', esc(mat.atos.join(', ')))}</table>
 <div class="alerta">${esc(mat.resumo)}</div>${mat.achados.filter(a => a.atos.length).map(a => `<h3>${esc(a.nome)}</h3>${a.atos.map(x => `<p><b>${esc(x.rotulo)}</b>${x.areas.length ? ` (${esc(x.areas.join(', '))} ha)` : ''}: …${esc(x.trecho)}…</p>`).join('')}`).join('')}` : '<p>Não lida.</p>'}
 <h2>4. Relevo, hidrografia e índices</h2>${rel ? `<table><tr><th>Classe de declividade (Embrapa)</th><th>Área (ha)</th></tr>${rel.classes.map(c => `<tr><td>${esc(c.nome)} (${c.de}–${c.ate < 1e8 ? c.ate : '∞'}%)</td><td>${plHa(c.ha)}</td></tr>`).join('')}</table>
@@ -548,9 +557,10 @@ async function telaPlanejamento() {
       <button class="grande" id="pl-din">${din ? '↻ Gerar de novo' : '▶ Gerar dinâmica'}</button>
       ${din ? `<table class="lista"><tr><th>Ano</th><th>Desmate</th><th>Seletiva</th><th>Fogo</th></tr>${anos.map(a => `<tr><td>${a}</td><td>${plHa(din.tabela[a].desmate)}</td><td>${plHa(din.tabela[a].seletiva)}</td><td>${plHa(din.tabela[a].fogo)}</td></tr>`).join('')}</table>
         <p class="dica">Floresta em 2000: ${plHa(din.floresta2000Ha)} ha. Polígonos: ${din.feicoes.desmate.length} desmate, ${din.feicoes.seletiva.length} seletiva, ${din.feicoes.fogo.length} fogo.</p>
+        ${plHistoricoManejo(din)}
         ${din.alertasLegais.map(a => `<div class="alerta">${esc(a)}</div>`).join('')}
         <p class="dica">Fontes: ${din.fontes.map(esc).join('; ')}</p>
-        <button class="grande" id="pl-din-exp">⬇ DINAMICA.zip (DESMATE, EXP_SELETIVA, EXP_EVENTUAL)</button>` : ''}
+        <button class="grande" id="pl-din-exp">⬇ DINAMICA.zip (DESMATE, EXP_SELETIVA, EXP_EVENTUAL e RESTRICAO_HISTORICO)</button>` : ''}
       <div class="pl-sub"><b>Somar camadas da RT</b> (ex.: seletiva ou fogo interpretados no QGIS, MapBiomas Fogo, dinâmica antiga)
         <div class="linha2"><select id="pl-imp-classe"><option value="desmate">Desmate</option><option value="seletiva">Exploração seletiva</option><option value="fogo">Fogo (eventual)</option></select>
         <input id="pl-imp-ano" type="number" placeholder="ano (se não houver campo ANO)"></div>
