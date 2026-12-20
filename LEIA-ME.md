@@ -70,3 +70,14 @@ Na aba **Projeto** escolha **PMFS** ou **PEF** e informe a área (AMF no PMFS, �
 - Diagnóstico de porta-sementes e densidade (.xlsx).
 - Planilha primitiva (.xlsx).
 - Parcelas no modelo SIMLAM (.xlsx).
+
+## Planejamento pré-inventário (só no programa de computador, Windows e Mac)
+Aba **Planejamento** (só administrador). Os dados públicos são baixados da internet; os do imóvel ficam só no computador.
+
+1. **CAR do imóvel**: o .zip do SIMCAR/SICAR (AIR, APP, ARL, AVN, hidrografia, nascentes…). Mostra o quadro de áreas e define a área de manejo (vegetação nativa, reserva legal, imóvel menos consolidada, ou AMF/UPA importada).
+   - **Base da SEMA-MT**: baixa do geoportal da SEMA (WFS de geo.sema.mt.gov.br) só a região do imóvel, com 2 km de margem, e guarda no banco local: CAR validado e em análise dos vizinhos, APP/ARL/nascentes do CAR validado, AUTEX, AEF, AD, embargos e autos (SEMA e SIGA), desmatamento SEMA 2012–2018, cursos e massas d'água (SEMA e SFB 1:25.000), UC, terras indígenas e zonas de amortecimento. Avisa embargo, auto, UC/TI e sobreposição de CAR sobre o imóvel, lista as autorizações com link do PDF e soma o desmatamento SEMA na dinâmica. Os mosaicos anuais da SEMA (Landsat 1984–2018, SPOT 2008, Resourcesat 2012, Sentinel-2 2016–2025) aparecem no mapa para conferir a dinâmica ano a ano. CPF, CNPJ e nomes de pessoas não são guardados.
+2. **Dinâmica de desmatamento 2000 até hoje**: perda anual de floresta do Hansen/UMD Global Forest Change (Landsat, 2001–2025) cruzada com PRODES e DETER do INPE (corte raso, corte seletivo, cicatriz de queimada) e com o NDVI atual. Gera `DESMATE`, `EXP_SELETIVA` e `EXP_EVENTUAL` com os mesmos campos da dinâmica entregue à SEMA. Avisa desmate após 22/07/2008, em APP e em reserva legal. A causa sugerida (corte raso, seletiva ou fogo) deve ser conferida pela RT; camadas interpretadas no QGIS ou do MapBiomas Fogo podem ser somadas.
+3. **Matrícula**: lê o PDF (digital ou escaneado, com OCR em português) e aponta averbação de manejo (TRMFM, termo de manejo, utilização limitada), reserva legal, servidão, ônus, embargo e transmissões, com o trecho de cada ato.
+4. **Declividade, hidrografia e índices**: relevo SRTM (classes Embrapa, APP > 45°, uso restrito 25–45°), canais de drenagem pelo relevo cruzados com a hidrografia do CAR (trechos que faltam no CAR), Sentinel-2 da última seca com NDVI, NDWI e NBR cruzados com APP, reserva legal e hidrografia.
+5. **Logística**: estradas existentes (shapefile/KML ou OpenStreetMap), estrada principal pelo caminho de menor custo, secundárias a cada 400 m, esplanadas 20 × 25 m a cada 400 m fora de APP, faixas de 50 m, travessias de APP listadas, quadro de infraestrutura (% da UPA, limite de 2% do TR 02) e distância de arraste. Exporta os shapefiles e manda o mapa e as faixas direto para o app de campo.
+6. **Relatório**: resumo de tudo em .html (imprime em PDF), com fontes, parâmetros e a norma de cada limite.

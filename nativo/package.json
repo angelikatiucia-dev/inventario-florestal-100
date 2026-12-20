@@ -1,7 +1,7 @@
 {
   "name": "florest-inventario",
   "productName": "Florest Inventario",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "description": "Florest · Inventário Florestal 100%",
   "author": "Florest",
   "main": "electron/main.js",
@@ -16,7 +16,9 @@
     "@capacitor/android": "^6.2.0",
     "@capacitor/core": "^6.2.0",
     "@capacitor/filesystem": "^6.0.0",
-    "@capacitor/share": "^6.0.0"
+    "@capacitor/share": "^6.0.0",
+    "tesseract.js": "5.1.1",
+    "@tesseract.js-data/por": "1.0.0"
   },
   "devDependencies": {
     "@capacitor/cli": "^6.2.0",
@@ -78,6 +80,23 @@
       "gatekeeperAssess": false,
       "executableName": "Florest Inventario"
     },
-    "afterPack": "./assinar-mac.js"
+    "afterPack": "./assinar-mac.js",
+    "asarUnpack": [
+      "node_modules/tesseract.js/**",
+      "node_modules/tesseract.js-core/**",
+      "node_modules/@tesseract.js-data/**",
+      "node_modules/wasm-feature-detect/**",
+      "node_modules/bmp-js/**",
+      "node_modules/zlibjs/**",
+      "node_modules/is-url/**",
+      "node_modules/node-fetch/**",
+      "node_modules/regenerator-runtime/**",
+      "node_modules/idb-keyval/**",
+      "node_modules/whatwg-url/**",
+      "node_modules/tr46/**",
+      "node_modules/webidl-conversions/**",
+      "node_modules/opencollective-postinstall/**",
+      "node_modules/is-electron/**"
+    ]
   }
 }

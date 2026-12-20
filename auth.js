@@ -135,6 +135,8 @@ function mostrarUsuarioNoTopo() {
   };
   const ehAdmin = u?.papel === 'admin';
   document.querySelector('nav button[data-aba="projeto"]').hidden = !ehAdmin;
+  // Planejamento: só no programa de computador (Windows e Mac) e para administrador
+  document.querySelector('nav button[data-aba="planejamento"]').hidden = !(ehAdmin && window.florestDesktop);
 }
 
 // Seção de usuários (só administrador) — fica no topo da aba Projeto.
