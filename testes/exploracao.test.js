@@ -52,3 +52,18 @@ const up = Uint8Array.from({ length: n }, (_, k) => k % 10 < 6 ? 1 : 0), area = 
 const m = MON.mudanca(G, a, b, up, area, { ...MON.PARAMETROS(), minAreaM2: 300 });
 assert.equal(m.manchas.length, 1); assert(m.manchas[0].fora); assert(Math.abs(m.resumo.foraHa - 0.09) < 1e-9, m.resumo.foraHa);
 console.log('ok');
+
+// rascunho NFA-e / GF1
+{
+  const DOC = require('../documentos.js');
+  const P = { detentorNome: 'Fulano', detentorDoc: '111', inscricaoEstadual: '13.1', autexNumero: '123/2026', ccsemaDetentor: 'CC1', fiscal: { natureza: 'Venda', cfopInterno: '5101', cfopInterestadual: '6101', ncm: '4403', precos: { 1: 500 } } };
+  const m = { numero: 7, destino: 'Serraria', destinoCcsema: 'CC2', motoristaCpf: '9', placa: 'AAA1', cliente: { nome: 'Serraria', doc: '22', ie: '33', uf: 'MT', lat: -11, lon: -56 }, veiculo: { placa: 'AAA1' }, gps: { lat: -11.5, lon: -56.1 } };
+  const toras = [{ codEsp: 1, volume: 1.25 }, { codEsp: 1, volume: 0.75 }, { codEsp: 2, volume: 1 }];
+  const R = DOC.montar(m, toras, P, { imovel: 'Faz', municipio: 'X' }, () => ({ cientifico: 'Sp' }), c => 'Esp' + c);
+  assert.strictEqual(R.volume, 3); assert.strictEqual(R.total, 1000); assert.strictEqual(R.interestadual, false);
+  assert.ok(R.nfa.operacao.some(l => l[1] === '5101'));
+  assert.deepStrictEqual(R.pendencias, ['Preço por m³ de Esp2']);
+  const R2 = DOC.montar({ ...m, cliente: { ...m.cliente, uf: 'PA' } }, toras, P, {}, () => null, c => 'E' + c);
+  assert.ok(R2.interestadual && R2.nfa.operacao.some(l => l[1] === '6101') && /\+ 10 dias/.test(R2.gf.find(l => l[0] === 'Validade')[1]));
+  console.log('doc ok');
+}

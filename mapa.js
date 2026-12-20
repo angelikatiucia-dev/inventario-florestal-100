@@ -120,6 +120,39 @@ function comprimentoTrilha(t) {
   } return s;
 }
 
+// ---------- navegação até uma árvore (distância, rumo e bússola) ----------
+const NAV = { alvo: null, rumo: null, chegou: false };
+function navegarAte(id) {
+  NAV.alvo = id; NAV.chegou = false; S.mapaSel = id; MAPA.seguir = true;
+  const a = S.arvores.find(x => x.id === id), r = a && calcular(a);
+  if (r?.calc) MAPA.vista = { ...(MAPA.vista || {}), E: r.calc.E, N: r.calc.N, mpp: 0.8 };
+  ligarBussola(); mostrarAba('mapa');
+}
+function ligarBussola() {
+  if (NAV.bussola) return; NAV.bussola = true;
+  const ao = e => { const h = e.webkitCompassHeading ?? (e.absolute && e.alpha != null ? 360 - e.alpha : null); if (h != null) { NAV.rumo = h; if ($('#m-nav')) navAtualizar(); } };
+  if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) DeviceOrientationEvent.requestPermission().then(x => { if (x === 'granted') addEventListener('deviceorientation', ao); }).catch(() => {});
+  else { addEventListener('deviceorientationabsolute', ao); addEventListener('deviceorientation', e => { if (e.webkitCompassHeading != null) ao(e); }); }
+}
+const CARDEAIS = ['N', 'NE', 'L', 'SE', 'S', 'SO', 'O', 'NO'];
+function navAtualizar() {
+  const el = $('#m-nav'); if (!el) return;
+  const a = NAV.alvo && S.arvores.find(x => x.id === NAV.alvo), r = a && calcular(a);
+  if (!a || !r?.calc) { el.innerHTML = ''; el.hidden = true; return; }
+  el.hidden = false;
+  if (!S.gps) { el.innerHTML = `<div><b>Indo até a plaqueta ${a.plaqueta}</b> · esperando o GPS… <button class="link" id="m-navfim">parar</button></div>`; $('#m-navfim').onclick = navParar; return; }
+  const u = CALC.geoParaUtm(S.gps.lat, S.gps.lon, +S.projeto.zonaUtm), dE = r.calc.E - u.E, dN = r.calc.N - u.N, d = Math.hypot(dE, dN);
+  const az = (Math.atan2(dE, dN) * 180 / Math.PI + 360) % 360, seta = NAV.rumo != null ? (az - NAV.rumo + 360) % 360 : az;
+  if (d <= Math.max(8, S.gps.prec) && !NAV.chegou) { NAV.chegou = true; navigator.vibrate?.([200, 100, 200]); }
+  el.innerHTML = `<div class="nav-seta" style="transform:rotate(${seta.toFixed(0)}deg)">➤</div>
+    <div class="nav-txt"><b>Plaqueta ${a.plaqueta}</b> · ${esc(especie(a.codEsp)?.nome || '')} · ${esc(a.categoria)}<br>
+      <span class="nav-dist">${d < 1000 ? d.toFixed(0) + ' m' : br(d / 1000, 2) + ' km'}</span> rumo ${az.toFixed(0)}° (${CARDEAIS[Math.round(az / 45) % 8]})${NAV.rumo == null ? ' <small>(seta aponta para o norte do mapa; sem bússola)</small>' : ''}<br>
+      <small>GPS ±${S.gps.prec} m</small>${NAV.chegou ? '<div class="aviso">Você chegou. Confira o número da plaqueta na árvore.</div>' : ''}</div>
+    <button class="link" id="m-navfim">parar</button>`;
+  $('#m-navfim').onclick = navParar;
+}
+function navParar() { NAV.alvo = null; NAV.chegou = false; navAtualizar(); desenhar(); }
+
 // ---------- KMZ (zip sem compressão) ----------
 const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
@@ -233,6 +266,11 @@ function desenhar() {
     g.strokeStyle = t === TRILHA.ativa ? '#00e5ff' : '#ffeb3b'; g.lineWidth = 3;
     caminho(t.pontos.map(p => { const u = CALC.geoParaUtm(p[0], p[1], +S.projeto.zonaUtm); return [u.E, u.N]; })); g.stroke();
   }
+  // linha de navegação até a árvore escolhida
+  if (NAV.alvo && S.gps) {
+    const a = S.arvores.find(x => x.id === NAV.alvo), r = a && calcular(a);
+    if (r?.calc) { const u = CALC.geoParaUtm(S.gps.lat, S.gps.lon, +S.projeto.zonaUtm); g.setLineDash([8, 6]); g.strokeStyle = '#00e5ff'; g.lineWidth = 3; caminho([[u.E, u.N], [r.calc.E, r.calc.N]]); g.stroke(); g.setLineDash([]); }
+  }
   // GPS
   if (S.gps) {
     const u = CALC.geoParaUtm(S.gps.lat, S.gps.lon, +S.projeto.zonaUtm), x = tx(u.E), y = ty(u.N);
@@ -260,7 +298,7 @@ function aoMudarGps() {
   if (S.gps) registrarPontoTrilha(S.gps);
   if (!MAPA.canvas?.isConnected) return;
   if (MAPA.seguir && S.gps) { const u = CALC.geoParaUtm(S.gps.lat, S.gps.lon, +S.projeto.zonaUtm); MAPA.vista.E = u.E; MAPA.vista.N = u.N; }
-  atualizarInfoMapa(); desenhar();
+  atualizarInfoMapa(); navAtualizar(); desenhar();
 }
 
 // ---------- tela ----------
@@ -277,6 +315,7 @@ function telaMapa() {
       <button id="m-seguir" class="${MAPA.seguir ? 'sel' : ''}">◎ Seguir</button>
       <button id="m-tudo">⤢</button><button id="m-mais">+</button><button id="m-menos">−</button>
     </div>
+    <div id="m-nav" class="m-nav" hidden></div>
     <div class="mapa-caixa"><canvas id="m-canvas"></canvas></div>
     <div id="m-info" class="calc"></div>
     ${S.eventos?.length || S.toras?.length ? `<div class="legenda-explo">${[['inventariada', 'para abater'], ['abatida', 'abatida'], ['arrastada', 'na esplanada'], ['repicada', 'repicada'], ['nao_abatida', 'não abatida']].map(([k, t]) => `<span><i style="background:${CORES_ETAPA[k]}"></i>${t}</span>`).join('')}</div>` : ''}
@@ -321,7 +360,7 @@ function telaMapa() {
     S.rascunho = { id: uid(), criadoEm: new Date().toISOString(), upa: l.upa, ut: l.ut, faixa: l.faixa, x: l.x, y: l.y, plaqueta: proximaPlaqueta() };
     mostrarAba('coleta');
   };
-  requestAnimationFrame(() => { desenhar(); atualizarInfoMapa(); if (S.mapaSel && window.exTocarArvoreMapa) window.exTocarArvoreMapa(S.mapaSel); });
+  requestAnimationFrame(() => { desenhar(); atualizarInfoMapa(); navAtualizar(); if (S.mapaSel && window.exTocarArvoreMapa) window.exTocarArvoreMapa(S.mapaSel); });
 }
 // toque curto numa árvore: abre a ficha dela (dados do inventário e situação da exploração)
 function tocarNoMapa(x, y) {
