@@ -50,3 +50,9 @@ h3 { margin: 22px 0 4px; color: var(--verde); }
 .sugestao { display: flex; gap: 10px; align-items: center; background: #fff; border: 1px solid #dde; border-radius: 8px; padding: 8px; margin: 6px 0; }
 .sugestao img { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; } .sugestao div { flex: 1; font-size: 14px; }
 nav button { font-size: 13px; }
+nav { overflow-x: auto; } nav button { font-size: 12px; min-width: 52px; }
+.mapa-barra { display: flex; gap: 6px; margin-bottom: 6px; } .mapa-barra button { flex: 0 0 auto; padding: 10px; }
+.mapa-barra #m-trilha { flex: 1; font-weight: 600; } button.gravando { background: #b3261e; color: #fff; border-color: #b3261e; }
+.mapa-barra button.sel { background: var(--verde2); color: #fff; }
+.mapa-caixa { height: 62vh; border-radius: 10px; overflow: hidden; } #m-canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+details.camadas { margin-top: 12px; } details.camadas summary { padding: 10px 0; color: var(--verde); font-weight: 600; }

@@ -19,7 +19,7 @@ const PROJETO_PADRAO = () => ({
   especies: ESPECIES_PADRAO,
 });
 
-const S = { projeto: null, arvores: [], cubagens: [], referencias: [], rascunho: null, sessao: { upa: 1, ut: 1, faixa: 1, equipe: '' }, editando: null, gps: null, gpsWatch: null };
+const S = { projeto: null, arvores: [], cubagens: [], referencias: [], rascunho: null, trilhas: [], mapa: null, sessao: { upa: 1, ut: 1, faixa: 1, equipe: '' }, editando: null, gps: null, gpsWatch: null };
 
 // ---------- utilidades ----------
 const $ = sel => document.querySelector(sel);
@@ -130,8 +130,8 @@ function validar(a, novo) {
 function mostrarAba(nome) {
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('ativo', b.dataset.aba === nome));
   document.querySelectorAll('section.aba').forEach(s => s.hidden = s.id !== 'aba-' + nome);
-  ({ coleta: telaColeta, arvores: telaArvores, identificar: telaIdentificar, cubagem: telaCubagem, projeto: telaProjeto, exportar: telaExportar })[nome]();
-  if (nome === 'coleta') iniciarGps(); else pararGps();
+  ({ mapa: telaMapa, coleta: telaColeta, arvores: telaArvores, identificar: telaIdentificar, cubagem: telaCubagem, projeto: telaProjeto, exportar: telaExportar })[nome]();
+  if (nome === 'coleta' || nome === 'mapa' || TRILHA.ativa) iniciarGps(); else pararGps();
 }
 
 // ----- Coleta -----
@@ -158,9 +158,9 @@ function telaColeta() {
       <label>Altura comercial (m)<input id="c-alt" type="number" inputmode="decimal" value="${a ? a.altura : ''}"></label>
     </div>
     <div class="rotulo">Qualidade de fuste</div>
-    <div class="botoes" id="c-qf">${[[1, '1 Reto'], [2, '2 Semi-tortuoso'], [3, '3 Tortuoso']].map(([v, t]) => `<button data-v="${v}" class="${(a ? a.qf : 1) == v ? 'sel' : ''}">${t}</button>`).join('')}</div>
+    <div class="botoes" id="c-qf">${[[1, '1 Reto'], [2, '2 Semi-tortuoso'], [3, '3 Tortuoso']].map(([v, t]) => `<button data-v="${v}" class="${(a?.qf ?? 1) == v ? 'sel' : ''}">${t}</button>`).join('')}</div>
     <div class="rotulo">Sanidade</div>
-    <div class="botoes" id="c-sf">${[[1, '1 Sadio'], [2, '2 Doente'], [3, '3 Muito doente']].map(([v, t]) => `<button data-v="${v}" class="${(a ? a.sf : 1) == v ? 'sel' : ''}">${t}</button>`).join('')}</div>
+    <div class="botoes" id="c-sf">${[[1, '1 Sadio'], [2, '2 Doente'], [3, '3 Muito doente']].map(([v, t]) => `<button data-v="${v}" class="${(a?.sf ?? 1) == v ? 'sel' : ''}">${t}</button>`).join('')}</div>
     <div class="linha2">
       <label>X ao longo da picada (m)<input id="c-x" type="number" inputmode="decimal" value="${a ? a.x ?? '' : ''}"></label>
       <label>Y lateral (m)<input id="c-y" type="number" inputmode="decimal" value="${a ? a.y ?? '' : ''}"></label>
@@ -233,10 +233,10 @@ function iniciarGps() {
   if (!navigator.geolocation || S.gpsWatch != null) return;
   S.gpsWatch = navigator.geolocation.watchPosition(p => {
     S.gps = { lat: p.coords.latitude, lon: p.coords.longitude, prec: Math.round(p.coords.accuracy), hora: new Date() };
-    mostrarGps(); if ($('#c-resultado')) atualizar();
+    mostrarGps(); if ($('#c-resultado')) atualizar(); aoMudarGps();
   }, err => { S.gpsErro = err.message; mostrarGps(); }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
 }
-function pararGps() { if (S.gpsWatch != null) navigator.geolocation.clearWatch(S.gpsWatch); S.gpsWatch = null; }
+function pararGps() { if (TRILHA.ativa) return; if (S.gpsWatch != null) navigator.geolocation.clearWatch(S.gpsWatch); S.gpsWatch = null; }
 function mostrarGps() {
   const el = $('#c-gps'); if (!el) return;
   if (!navigator.geolocation) el.innerHTML = '<span class="alerta">Aparelho sem GPS disponível.</span>';
@@ -359,6 +359,13 @@ function telaProjeto() {
     </tbody></table>
     <button id="p-novaupa">+ UPA</button>
     <p class="dica">UPA única ou UPA 1: FF 0,7. Da UPA 2 em diante: FF da cubagem (aba Cubagem).</p>
+    <h3>Mapa do projeto</h3>
+    <p class="dica">${S.mapa ? `Carregado: ${esc(S.mapa.nome)}` : 'Nenhum mapa carregado.'} O pacote (.json) traz imagem, limites do imóvel, UPA, UT e faixas.</p>
+    <input type="file" id="p-mapa" accept=".json">
+    ${S.mapa ? `<div class="rotulo">Numerar as faixas do mapa</div>
+    <label class="confirma"><input type="checkbox" id="p-ordinv"> Começar a numeração pelo outro lado</label>
+    <label class="confirma"><input type="checkbox" id="p-iniinv"> X = 0 na outra ponta da picada</label>
+    <button id="p-renum">Gerar faixas pelo mapa</button>` : ''}
     <h3>Faixas (${P.faixas.length} cadastradas)</h3>
     <p class="dica">Arquivo CSV com: UPA; UT; Faixa; E inicial; N inicial; Azimute (graus); Comprimento (m)</p>
     <input type="file" id="p-faixas" accept=".csv,.txt">
@@ -386,6 +393,11 @@ function telaProjeto() {
     await salvarProjeto(); avisar('Projeto salvo.');
   });
   document.querySelectorAll('#aba-projeto [data-u]').forEach(i => i.onchange = async () => { P.upas[i.dataset.u][i.dataset.c] = num(i.value); await salvarProjeto(); avisar('UPA salva.'); });
+  $('#p-mapa').onchange = importarPacoteMapa;
+  if ($('#p-renum')) $('#p-renum').onclick = async () => {
+    P.faixas = numerarFaixas(S.mapa, { ordemInversa: $('#p-ordinv').checked, inicioInverso: $('#p-iniinv').checked });
+    await salvarProjeto(); avisar(`${P.faixas.length} faixas geradas pelo mapa.`); telaProjeto();
+  };
   $('#p-novaupa').onclick = async () => { P.upas.push({ num: Math.max(...P.upas.map(u => +u.num)) + 1, ano: new Date().getFullYear() + 1, areaHa: 0, ff: 0.7 }); await salvarProjeto(); telaProjeto(); };
   $('#p-faixas').onchange = async e => {
     try {
@@ -469,7 +481,7 @@ function exportarResumoUt() {
 }
 
 function exportarBackup() {
-  const dados = { tipo: 'inventario100-backup', versao: 1, data: new Date().toISOString(), equipe: S.sessao.equipe, projeto: S.projeto, arvores: S.arvores, cubagens: S.cubagens, referencias: S.referencias };
+  const dados = { tipo: 'inventario100-backup', versao: 1, data: new Date().toISOString(), equipe: S.sessao.equipe, projeto: S.projeto, arvores: S.arvores, cubagens: S.cubagens, referencias: S.referencias, trilhas: S.trilhas };
   baixar(nomeArq('Backup_' + (S.sessao.equipe || 'aparelho').replace(/[^\w-]+/g, '_')) + '.json', JSON.stringify(dados), 'application/json');
 }
 
@@ -481,6 +493,8 @@ async function importarBackup(input, substituirProjeto) {
   for (const a of d.arvores) { if (!S.arvores.find(x => x.id === a.id)) novas++; await DB.salvar('arvores', a); }
   for (const c of d.cubagens || []) await DB.salvar('cubagens', c);
   for (const r of d.referencias || []) await DB.salvar('referencias', r);
+  for (const t of d.trilhas || []) await DB.salvar('trilhas', t);
+  S.trilhas = await DB.listar('trilhas');
   S.referencias = await DB.listar('referencias');
   S.arvores = await DB.listar('arvores'); S.cubagens = await DB.listar('cubagens');
   const dups = plaquetasDuplicadas();
@@ -499,6 +513,7 @@ function telaExportar() {
     <button class="grande" id="x-kml">Árvores no mapa (.kml)</button>
     <button class="grande" id="x-resumo">Resumo por UT (.csv)</button>
     <button class="grande" id="x-cub">Cubagem e fator de forma (.csv)</button>
+    <button class="grande" id="x-kmz">Trilhas, árvores e faixas (.kmz)</button>
     <h3>Juntar dados das equipes</h3>
     <p class="dica">No fim do dia, cada celular exporta o backup e manda para o escritório (WhatsApp, e-mail ou cabo). No escritório, importe os backups de todas as equipes aqui.</p>
     <button class="grande" id="x-backup">Exportar backup deste aparelho</button>
@@ -507,7 +522,7 @@ function telaExportar() {
     <h3>Limpar aparelho</h3>
     <button class="perigo" id="x-limpar">Apagar todas as árvores deste aparelho</button>`;
   $('#x-inv').onclick = exportarArquivoInventario; $('#x-ficha').onclick = exportarFicha; $('#x-kml').onclick = exportarKml;
-  $('#x-resumo').onclick = exportarResumoUt; $('#x-cub').onclick = exportarCubagem; $('#x-backup').onclick = exportarBackup;
+  $('#x-resumo').onclick = exportarResumoUt; $('#x-cub').onclick = exportarCubagem; $('#x-kmz').onclick = exportarKmz; $('#x-backup').onclick = exportarBackup;
   $('#x-importar').onchange = async e => { try { avisar(await importarBackup(e.target, $('#x-subst').checked)); telaExportar(); } catch (err) { avisar(err.message, 'erro'); } };
   $('#x-limpar').onclick = async ev => {
     if (!S.confirmaLimpar) { S.confirmaLimpar = true; ev.target.textContent = 'Toque de novo para confirmar (faça o backup antes!)'; return; }
@@ -520,8 +535,9 @@ async function iniciar() {
   S.projeto = { ...PROJETO_PADRAO(), ...(await DB.obterConfig('projeto') || {}) };
   S.sessao = { ...S.sessao, ...(await DB.obterConfig('sessao') || {}) };
   S.arvores = await DB.listar('arvores'); S.cubagens = await DB.listar('cubagens'); S.referencias = await DB.listar('referencias');
+  S.trilhas = await DB.listar('trilhas'); S.mapa = await DB.obterConfig('mapa') || null;
   document.querySelector('nav').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.aba === 'identificar') S.botanica = null; mostrarAba(b.dataset.aba); };
-  mostrarAba('coleta');
+  mostrarAba(S.mapa ? 'mapa' : 'coleta');
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js');
 }
 
