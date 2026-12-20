@@ -19,7 +19,7 @@ const PROJETO_PADRAO = () => ({
   especies: ESPECIES_PADRAO,
 });
 
-const S = { projeto: null, arvores: [], cubagens: [], referencias: [], rascunho: null, trilhas: [], mapa: null, sessao: { upa: 1, ut: 1, faixa: 1, equipe: '' }, editando: null, gps: null, gpsWatch: null };
+const S = { projeto: null, arvores: [], cubagens: [], referencias: [], rascunho: null, trilhas: [], fotosMapa: [], mapa: null, sessao: { upa: 1, ut: 1, faixa: 1, equipe: '' }, editando: null, gps: null, gpsWatch: null };
 
 // ---------- utilidades ----------
 const $ = sel => document.querySelector(sel);
@@ -488,7 +488,7 @@ function exportarResumoUt() {
 }
 
 function exportarBackup() {
-  const dados = { tipo: 'inventario100-backup', versao: 1, data: new Date().toISOString(), equipe: S.sessao.equipe, projeto: S.projeto, arvores: S.arvores, cubagens: S.cubagens, referencias: S.referencias, trilhas: S.trilhas };
+  const dados = { tipo: 'inventario100-backup', versao: 1, data: new Date().toISOString(), equipe: S.sessao.equipe, projeto: S.projeto, arvores: S.arvores, cubagens: S.cubagens, referencias: S.referencias, trilhas: S.trilhas, fotos: S.fotosMapa };
   baixar(nomeArq('Backup_' + (S.sessao.equipe || 'aparelho').replace(/[^\w-]+/g, '_')) + '.json', JSON.stringify(dados), 'application/json');
 }
 
@@ -502,6 +502,8 @@ async function importarBackup(input, substituirProjeto) {
   for (const r of d.referencias || []) await DB.salvar('referencias', r);
   for (const t of d.trilhas || []) await DB.salvar('trilhas', t);
   S.trilhas = await DB.listar('trilhas');
+  for (const f of d.fotos || []) await DB.salvar('fotos', f);
+  S.fotosMapa = await DB.listar('fotos');
   S.referencias = await DB.listar('referencias');
   S.arvores = await DB.listar('arvores'); S.cubagens = await DB.listar('cubagens');
   const dups = plaquetasDuplicadas();
@@ -542,7 +544,7 @@ async function iniciar() {
   S.projeto = { ...PROJETO_PADRAO(), ...(await DB.obterConfig('projeto') || {}) };
   S.sessao = { ...S.sessao, ...(await DB.obterConfig('sessao') || {}) };
   S.arvores = await DB.listar('arvores'); S.cubagens = await DB.listar('cubagens'); S.referencias = await DB.listar('referencias');
-  S.trilhas = await DB.listar('trilhas'); S.mapa = await DB.obterConfig('mapa') || null;
+  S.trilhas = await DB.listar('trilhas'); S.fotosMapa = await DB.listar('fotos'); S.mapa = await DB.obterConfig('mapa') || null;
   document.querySelector('nav').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.aba === 'identificar') S.botanica = null; mostrarAba(b.dataset.aba); };
   mostrarAba(S.mapa ? 'mapa' : 'coleta');
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js');

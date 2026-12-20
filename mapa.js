@@ -144,6 +144,7 @@ function exportarKmz() {
   const geo = ([E, N]) => { const g = CALC.utmParaGeo(E, N, z, P.sul); return `${g.lon.toFixed(7)},${g.lat.toFixed(7)},0`; };
   const estilos = `<Style id="trilha"><LineStyle><color>ff00ffff</color><width>3</width></LineStyle></Style>
     ${CATEGORIAS.map(c => `<Style id="c${c.tipo}"><IconStyle><color>${{ 1: 'ff3b30ff', 6: 'ff59c734', 3: 'ff00ccff', 2: 'ffde52af' }[c.tipo]}</color><scale>0.6</scale><Icon><href>http://maps.google.com/mapfiles/kml/shapes/placemark_circle.png</href></Icon></IconStyle></Style>`).join('')}
+    <Style id="foto"><IconStyle><color>ff952dff</color><Icon><href>http://maps.google.com/mapfiles/kml/shapes/camera.png</href></Icon></IconStyle></Style>
     <Style id="faixa"><LineStyle><color>ffffffff</color><width>1</width></LineStyle></Style>`;
   const trilhas = S.trilhas.filter(t => t.pontos.length > 1).map(t => `<Placemark><name>${esc(t.nome)}</name><description>${esc(t.equipe || '')} · ${br(comprimentoTrilha(t) / 1000, 2)} km</description><styleUrl>#trilha</styleUrl>
     <LineString><tessellate>1</tessellate><coordinates>${t.pontos.map(p => `${p[1]},${p[0]},0`).join(' ')}</coordinates></LineString></Placemark>`).join('\n');
@@ -151,9 +152,11 @@ function exportarKmz() {
     return `<Placemark><name>${a.plaqueta}</name><styleUrl>#c${categoria(a.categoria)?.tipo}</styleUrl><description>${esc(a.pendenteId ? 'A confirmar' : especie(a.codEsp)?.nome)} | ${a.categoria} | CAP ${a.cap} | H ${a.altura}</description><Point><coordinates>${r.geo.lon.toFixed(7)},${r.geo.lat.toFixed(7)},0</coordinates></Point></Placemark>`; }).join('\n');
   const faixas = P.faixas.map(f => { const az = f.azimute * Math.PI / 180, fim = [f.e0 + f.comprimento * Math.sin(az), f.n0 + f.comprimento * Math.cos(az)];
     return `<Placemark><name>Faixa ${f.faixa}</name><styleUrl>#faixa</styleUrl><LineString><coordinates>${geo([f.e0, f.n0])} ${geo(fim)}</coordinates></LineString></Placemark>`; }).join('\n');
+  const fotos = S.fotosMapa.map((f, i) => `<Placemark><name>${esc(f.tipo)}</name><styleUrl>#foto</styleUrl><description><![CDATA[<img src="fotos/foto_${i + 1}.jpg" width="480"><br>${esc(f.obs || '')}<br>${new Date(f.data).toLocaleString('pt-BR')} · ${esc(f.equipe || '')}${f.faixa ? ` · UT ${f.ut} faixa ${f.faixa} X ${f.x} Y ${f.y}` : ''}]]></description><Point><coordinates>${f.lon.toFixed(7)},${f.lat.toFixed(7)},0</coordinates></Point></Placemark>`).join('\n');
   const kml = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${esc(P.imovel || 'Inventário')}</name>${estilos}
-    <Folder><name>Trilhas</name>${trilhas}</Folder><Folder><name>Árvores</name>${arvores}</Folder><Folder><name>Faixas</name>${faixas}</Folder></Document></kml>`;
-  const blob = zipar([{ nome: 'doc.kml', dados: kml }]);
+    <Folder><name>Trilhas</name>${trilhas}</Folder><Folder><name>Árvores</name>${arvores}</Folder><Folder><name>Faixas</name>${faixas}</Folder><Folder><name>Fotos</name>${fotos}</Folder></Document></kml>`;
+  const bin = src => Uint8Array.from(atob(src.split(',')[1]), c => c.charCodeAt(0));
+  const blob = zipar([{ nome: 'doc.kml', dados: kml }, ...S.fotosMapa.map((f, i) => ({ nome: `fotos/foto_${i + 1}.jpg`, dados: bin(f.img) }))]);
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nomeArq('Trilhas_Arvores') + '.kmz'; a.click();
 }
 
@@ -203,6 +206,11 @@ function desenhar() {
     g.fillStyle = a.pendenteId ? '#fff' : CORES_CAT[a.categoria] || '#fff';
     g.beginPath(); g.arc(tx(r.calc.E), ty(r.calc.N), v.mpp < 2 ? 5 : 3, 0, 7); g.fill();
     if (v.mpp < 0.8) { g.fillStyle = '#fff'; g.font = '11px system-ui'; g.fillText(a.plaqueta, tx(r.calc.E) + 6, ty(r.calc.N) + 4); }
+  }
+  // fotos
+  if (!S.camadasOcultas?.fotos) for (const f of S.fotosMapa) {
+    const u = CALC.geoParaUtm(f.lat, f.lon, +S.projeto.zonaUtm), x = tx(u.E), y = ty(u.N);
+    g.fillStyle = '#ff2d95'; g.strokeStyle = '#fff'; g.lineWidth = 2; g.fillRect(x - 6, y - 5, 12, 10); g.strokeRect(x - 6, y - 5, 12, 10);
   }
   // trilhas
   for (const t of S.trilhas) {
@@ -256,9 +264,15 @@ function telaMapa() {
     </div>
     <div class="mapa-caixa"><canvas id="m-canvas"></canvas></div>
     <div id="m-info" class="calc"></div>
-    <button class="principal" id="m-coletar" disabled>Coletar árvore aqui</button>
+    <div class="linha2 mapa-acoes">
+      <label class="botao-foto">📷 Foto aqui<input id="m-foto" type="file" accept="image/*" capture="environment" hidden></label>
+      <button class="principal" id="m-coletar" disabled>Coletar árvore aqui</button>
+    </div>
+    <div class="linha2"><select id="m-tipofoto">${['Vista geral', 'Árvore', 'Trilha / picada', 'Esplanada', 'Estrada', 'Curso d\'água / APP', 'Ocorrência', 'Outro'].map(t => `<option>${t}</option>`).join('')}</select>
+      <input id="m-obsfoto" placeholder="observação da foto (opcional)"></div>
+    <div id="m-fotosel"></div>
     <details class="camadas"><summary>Camadas e trilhas</summary>
-      ${[...(S.mapa.camadas.map(c => [c.id, c.nome])), ['arvores', 'Árvores coletadas'], ['trilhas', 'Trilhas salvas']].map(([id, nome]) =>
+      ${[...(S.mapa.camadas.map(c => [c.id, c.nome])), ['arvores', 'Árvores coletadas'], ['fotos', 'Fotos'], ['trilhas', 'Trilhas salvas']].map(([id, nome]) =>
         `<label class="confirma"><input type="checkbox" data-cam="${id}" ${S.camadasOcultas?.[id] ? '' : 'checked'}> ${esc(nome)}</label>`).join('')}
       <p class="dica">${S.trilhas.length} trilhas, ${br(S.trilhas.reduce((s, t) => s + comprimentoTrilha(t), 0) / 1000, 2)} km no total.</p>
       <button class="grande" id="m-kmz">Exportar trilhas e árvores (.kmz)</button>
@@ -273,6 +287,16 @@ function telaMapa() {
   $('#m-mais').onclick = () => { MAPA.vista.mpp /= 1.6; desenhar(); };
   $('#m-menos').onclick = () => { MAPA.vista.mpp *= 1.6; desenhar(); };
   $('#m-kmz').onclick = exportarKmz;
+  $('#m-foto').onchange = async e => {
+    if (!S.gps) return avisar('Aguarde o GPS para marcar a foto no mapa.', 'erro');
+    const loc = S.posicaoFaixa || {};
+    for (const f of e.target.files) {
+      const foto = { id: uid(), tipo: $('#m-tipofoto').value, obs: $('#m-obsfoto').value, img: await reduzirFoto(f), lat: S.gps.lat, lon: S.gps.lon, prec: S.gps.prec,
+        ut: loc.ut ?? null, faixa: loc.faixa ?? null, x: loc.x ?? null, y: loc.y ?? null, equipe: S.sessao.equipe, data: new Date().toISOString() };
+      await DB.salvar('fotos', foto); S.fotosMapa.push(foto);
+    }
+    $('#m-obsfoto').value = ''; avisar('Foto salva no ponto do GPS.'); desenhar();
+  };
   el.querySelectorAll('[data-cam]').forEach(i => i.onchange = () => { S.camadasOcultas = { ...S.camadasOcultas, [i.dataset.cam]: !i.checked }; desenhar(); });
   $('#m-coletar').onclick = () => {
     const l = S.posicaoFaixa; if (!l) return;

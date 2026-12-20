@@ -51,6 +51,7 @@ h3 { margin: 22px 0 4px; color: var(--verde); }
 .sugestao img { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; } .sugestao div { flex: 1; font-size: 14px; }
 nav button { font-size: 13px; }
 nav { overflow-x: auto; } nav button { font-size: 12px; min-width: 52px; }
+.mapa-acoes { margin-top: 8px; align-items: stretch; } .mapa-acoes .botao-foto, .mapa-acoes .principal { margin: 0; }
 .mapa-barra { display: flex; gap: 6px; margin-bottom: 6px; } .mapa-barra button { flex: 0 0 auto; padding: 10px; }
 .mapa-barra #m-trilha { flex: 1; font-weight: 600; } button.gravando { background: #b3261e; color: #fff; border-color: #b3261e; }
 .mapa-barra button.sel { background: var(--verde2); color: #fff; }
