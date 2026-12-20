@@ -5,7 +5,7 @@ const AUTH = (() => {
   const ITER = 120000;
   const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
   const deHex = h => new Uint8Array(h.match(/../g).map(x => parseInt(x, 16)));
-  const normLogin = l => String(l || '').trim().toLowerCase();
+  const normLogin = l => String(l || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, '.');
 
   async function resumo(senha, salHex) {
     const chave = await crypto.subtle.importKey('raw', new TextEncoder().encode(senha), 'PBKDF2', false, ['deriveBits']);
