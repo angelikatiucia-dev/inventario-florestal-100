@@ -97,6 +97,8 @@ body.largo main { max-width: none; padding: 10px 14px 20px; }
 .pl-mapa { position: sticky; top: 56px; }
 #pl-canvas { width: 100%; height: calc(100vh - 190px); min-height: 420px; display: block; border-radius: 10px; background: #1d2a1c; cursor: grab; touch-action: none; }
 #pl-canvas.mirando { cursor: crosshair; }
+.pl-tela { position: relative; }
+.pl-centro { position: absolute; top: 8px; right: 8px; padding: 4px 10px; border-radius: 8px; border: 0; background: rgba(255,255,255,.9); color: #1f5130; font-weight: 600; cursor: pointer; }
 .pl-camadas { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; margin-bottom: 6px; }
 .pl-camadas label { margin: 0; display: flex; align-items: center; }
 .pl-intro { max-width: 720px; margin: 20px auto; }

@@ -328,7 +328,7 @@ function ligarGestos(c) {
     }
     desenhar();
   };
-  c.onwheel = e => { e.preventDefault(); v().mpp *= e.deltaY > 0 ? 1.2 : 1 / 1.2; desenhar(); };
+  c.onwheel = e => { e.preventDefault(); const d = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY; v().mpp = Math.min(500, Math.max(0.05, v().mpp * Math.exp(Math.max(-1, Math.min(1, d * 0.002))))); desenhar(); }; // trackpad: proporcional e com limites
 }
 
 async function importarPacoteMapa(e) {

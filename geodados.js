@@ -44,7 +44,7 @@ const GEO = (() => {
       const flag = dv.getUint16(p + 8, true), nomeB = b.subarray(p + 46, p + 46 + lN);
       const nome = (flag & 0x800) ? new TextDecoder().decode(nomeB) : decodificarCp437(nomeB);
       p += 46 + lN + lX + lC;
-      if (nome.endsWith('/')) continue;
+      if (nome.endsWith('/') || /(^|\/)__MACOSX\//.test(nome) || /(^|\/)\._/.test(nome)) continue; // lixo do compactador do Mac
       const ini = ofs + 30 + dv.getUint16(ofs + 26, true) + dv.getUint16(ofs + 28, true), dados = b.subarray(ini, ini + tamC);
       saida[nome] = metodo === 0 ? dados : metodo === 8 ? await inflarRaw(dados) : null;
     }
