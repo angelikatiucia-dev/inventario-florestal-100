@@ -3,6 +3,7 @@
 
 const MAPA = { canvas: null, ctx: null, vista: null, img: null, toques: new Map(), seguir: true };
 const CORES_CAT = { 'Corte': '#ff3b30', 'Remanescente': '#34c759', 'Porta Sementes': '#ffcc00', 'Proibida de corte': '#af52de' };
+const CORES_ETAPA = { inventariada: '#ff3b30', abatida: '#ff9500', nao_abatida: '#8e8e93', arrastada: '#007aff', repicada: '#5a3a1a' };
 
 // ---------- faixas a partir das picadas do pacote ----------
 function numerarFaixas(pacote, opcoes) {
@@ -201,11 +202,18 @@ function desenhar() {
     });
   }
   // árvores coletadas
+  // na exploração, as árvores de corte ganham a cor da etapa (para abater, abatida, na esplanada, repicada, não abatida)
+  const explo = !S.camadasOcultas?.exploracao && (S.eventos?.length || S.toras?.length) ? EXP.situacoes(S.eventos || [], S.toras || []) : null;
+  MAPA.pontos = [];
   if (!S.camadasOcultas?.arvores) for (const a of S.arvores) {
     const r = calcular(a); if (!r.calc) continue;
-    g.fillStyle = a.pendenteId ? '#fff' : CORES_CAT[a.categoria] || '#fff';
-    g.beginPath(); g.arc(tx(r.calc.E), ty(r.calc.N), v.mpp < 2 ? 5 : 3, 0, 7); g.fill();
-    if (v.mpp < 0.8) { g.fillStyle = '#fff'; g.font = '11px system-ui'; g.fillText(a.plaqueta, tx(r.calc.E) + 6, ty(r.calc.N) + 4); }
+    const x = tx(r.calc.E), y = ty(r.calc.N), et = explo && a.categoria === 'Corte' ? explo[a.id]?.etapa || 'inventariada' : null;
+    MAPA.pontos.push([x, y, a.id]);
+    g.fillStyle = a.pendenteId ? '#fff' : et ? CORES_ETAPA[et] : CORES_CAT[a.categoria] || '#fff';
+    g.beginPath(); g.arc(x, y, v.mpp < 2 ? 5 : 3, 0, 7); g.fill();
+    if (et && et !== 'inventariada') { g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.stroke(); }
+    if (S.mapaSel === a.id) { g.strokeStyle = '#00e5ff'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, 10, 0, 7); g.stroke(); }
+    if (v.mpp < 0.8) { g.fillStyle = '#fff'; g.font = '11px system-ui'; g.fillText(a.plaqueta, x + 6, y + 4); }
   }
   // parcelas medidas em campo (início → fim)
   if (!S.camadasOcultas?.parcelasCampo) for (const p of S.parcelas || []) {
@@ -271,6 +279,8 @@ function telaMapa() {
     </div>
     <div class="mapa-caixa"><canvas id="m-canvas"></canvas></div>
     <div id="m-info" class="calc"></div>
+    ${S.eventos?.length || S.toras?.length ? `<div class="legenda-explo">${[['inventariada', 'para abater'], ['abatida', 'abatida'], ['arrastada', 'na esplanada'], ['repicada', 'repicada'], ['nao_abatida', 'não abatida']].map(([k, t]) => `<span><i style="background:${CORES_ETAPA[k]}"></i>${t}</span>`).join('')}</div>` : ''}
+    <div id="m-arv"></div>
     <div class="linha2 mapa-acoes">
       <label class="botao-foto">📷 Foto aqui<input id="m-foto" type="file" accept="image/*" capture="environment" hidden></label>
       <button class="principal" id="m-coletar" disabled>Coletar árvore aqui</button>
@@ -279,7 +289,7 @@ function telaMapa() {
       <input id="m-obsfoto" placeholder="observação da foto (opcional)"></div>
     <div id="m-fotosel"></div>
     <details class="camadas"><summary>Camadas e trilhas</summary>
-      ${[...(S.mapa.camadas.map(c => [c.id, c.nome])), ['arvores', 'Árvores coletadas'], ['fotos', 'Fotos'], ['parcelasCampo', 'Parcelas medidas'], ['trilhas', 'Trilhas salvas']].map(([id, nome]) =>
+      ${[...(S.mapa.camadas.map(c => [c.id, c.nome])), ['arvores', 'Árvores coletadas'], ['exploracao', 'Situação da exploração'], ['fotos', 'Fotos'], ['parcelasCampo', 'Parcelas medidas'], ['trilhas', 'Trilhas salvas']].map(([id, nome]) =>
         `<label class="confirma"><input type="checkbox" data-cam="${id}" ${S.camadasOcultas?.[id] ? '' : 'checked'}> ${esc(nome)}</label>`).join('')}
       <p class="dica">${S.trilhas.length} trilhas, ${br(S.trilhas.reduce((s, t) => s + comprimentoTrilha(t), 0) / 1000, 2)} km no total.</p>
       <button class="grande" id="m-kmz">Exportar trilhas e árvores (.kmz)</button>
@@ -311,13 +321,22 @@ function telaMapa() {
     S.rascunho = { id: uid(), criadoEm: new Date().toISOString(), upa: l.upa, ut: l.ut, faixa: l.faixa, x: l.x, y: l.y, plaqueta: proximaPlaqueta() };
     mostrarAba('coleta');
   };
-  requestAnimationFrame(() => { desenhar(); atualizarInfoMapa(); });
+  requestAnimationFrame(() => { desenhar(); atualizarInfoMapa(); if (S.mapaSel && window.exTocarArvoreMapa) window.exTocarArvoreMapa(S.mapaSel); });
+}
+// toque curto numa árvore: abre a ficha dela (dados do inventário e situação da exploração)
+function tocarNoMapa(x, y) {
+  let melhor = null;
+  for (const [px, py, id] of MAPA.pontos || []) { const d = Math.hypot(px - x, py - y); if (d < 22 && (!melhor || d < melhor.d)) melhor = { d, id }; }
+  if (melhor && window.exTocarArvoreMapa) { window.exTocarArvoreMapa(melhor.id); desenhar(); }
 }
 
 function ligarGestos(c) {
   const v = () => MAPA.vista;
-  c.onpointerdown = e => { c.setPointerCapture(e.pointerId); MAPA.toques.set(e.pointerId, { x: e.clientX, y: e.clientY }); };
-  c.onpointerup = c.onpointercancel = e => { MAPA.toques.delete(e.pointerId); MAPA.pinca = null; };
+  c.onpointerdown = e => { c.setPointerCapture(e.pointerId); MAPA.toques.set(e.pointerId, { x: e.clientX, y: e.clientY }); MAPA.inicioToque = MAPA.toques.size === 1 ? { x: e.clientX, y: e.clientY, t: Date.now() } : null; };
+  c.onpointerup = c.onpointercancel = e => {
+    const i = MAPA.inicioToque; MAPA.toques.delete(e.pointerId); MAPA.pinca = null; MAPA.inicioToque = null;
+    if (e.type === 'pointerup' && i && Math.hypot(e.clientX - i.x, e.clientY - i.y) < 8 && Date.now() - i.t < 600) { const r = c.getBoundingClientRect(); tocarNoMapa(e.clientX - r.left, e.clientY - r.top); }
+  };
   c.onpointermove = e => {
     const ant = MAPA.toques.get(e.pointerId); if (!ant) return;
     if (MAPA.toques.size === 1) { v().E -= (e.clientX - ant.x) * v().mpp; v().N += (e.clientY - ant.y) * v().mpp; MAPA.seguir = false; $('#m-seguir')?.classList.remove('sel'); }
@@ -328,7 +347,7 @@ function ligarGestos(c) {
     }
     desenhar();
   };
-  c.onwheel = e => { e.preventDefault(); v().mpp *= e.deltaY > 0 ? 1.2 : 1 / 1.2; desenhar(); };
+  c.onwheel = e => { e.preventDefault(); const d = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY; v().mpp = Math.min(500, Math.max(0.05, v().mpp * Math.exp(Math.max(-1, Math.min(1, d * 0.002))))); desenhar(); }; // trackpad: proporcional e com limites
 }
 
 async function importarPacoteMapa(e) {

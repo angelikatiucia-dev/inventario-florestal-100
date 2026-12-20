@@ -34,6 +34,8 @@ const PLAN = (() => {
     raioNascenteM: 'Lei 12.651/2012, art. 4º, IV', marcoLegal: 'Lei 12.651/2012, art. 3º, IV', larguraPrincipalM: 'IN SEMA 06/2023 (Anexo, estradas primárias até 6 m)',
     larguraSecundariaM: 'IN SEMA 06/2023 (Anexo, secundárias até 4 m)', esplanadaLarguraM: 'TR 02 SUGF (esplanadas 20 × 25 m)', esplanadaComprimentoM: 'TR 02 SUGF (esplanadas 20 × 25 m)',
     infraMaxPct: 'TR 02 SUGF (infraestrutura ≤ 2% da UPA)',
+    duplaSeletiva: 'orientação da RT; VALIDAR a norma',
+    seletivaFogo: 'orientação da RT; VALIDAR no TR',
   };
 
   // ---------------- CAR ----------------
@@ -96,16 +98,23 @@ const PLAN = (() => {
     }
     // 2) manchas que já se recuperaram: pequenas = sugestão de exploração seletiva; as demais ficam como desmate.
     //    A causa (corte raso, seletiva ou fogo) não sai só do satélite: os alertas do DETER e as camadas da RT corrigem abaixo.
+    // histórico por pixel, independente da classe final: anos de seletiva (1º e se houve outro ano) e fogo
+    const sel1 = new Uint16Array(n), sel2 = new Uint8Array(n), fogo = new Uint16Array(n);
+    const marcar = (k, c, a) => {
+      if (c === 'fogo') { fogo[k] = fogo[k] || a || 1; return; }
+      if (c !== 'seletiva') return;
+      if (!sel1[k]) sel1[k] = a || 1; else if (a && a !== sel1[k]) sel2[k] = 1;
+    };
     const regen = new Uint8Array(n); for (let k = 0; k < n; k++) if (classe[k] === 4) regen[k] = 1;
     const regenerou = new Uint8Array(n);
-    for (const f of G.vetorizar(g, regen)) { const c = f.areaHa <= p.areaSeletivaMaxHa ? 2 : 1; const mk = G.rasterizarPoligonos(g, [f]); for (let k = 0; k < n; k++) if (mk[k] && classe[k] === 4) { classe[k] = c; regenerou[k] = 1; } }
+    for (const f of G.vetorizar(g, regen)) { const c = f.areaHa <= p.areaSeletivaMaxHa ? 2 : 1; const mk = G.rasterizarPoligonos(g, [f]); for (let k = 0; k < n; k++) if (mk[k] && classe[k] === 4) { classe[k] = c; regenerou[k] = 1; if (c === 2) marcar(k, 'seletiva', ano[k]); } }
     // 3) alertas oficiais e camadas importadas têm prioridade sobre a sugestão
     const COD = { desmate: 1, seletiva: 2, fogo: 3 };
     const datas = {};
     for (const a of alertas) {
       const mk = a.feicoes[0]?.partes[0]?.length === 1 ? G.rasterizarLinhas(g, a.feicoes, null, 1, 30) : G.rasterizarPoligonos(g, a.feicoes);
       const o = a.origem === 'PRODES' ? 2 : a.origem === 'DETER' ? 3 : 4;
-      for (let k = 0; k < n; k++) if (mk[k] && m.imovel[k]) { classe[k] = COD[a.classe]; ano[k] = a.ano; origem[k] = o; }
+      for (let k = 0; k < n; k++) if (mk[k] && m.imovel[k]) { classe[k] = COD[a.classe]; ano[k] = a.ano; origem[k] = o; marcar(k, a.classe, a.ano); }
       datas[a.classe + a.ano + o] = datas[a.classe + a.ano + o] || a.data;
     }
     // 4) tabela por ano e feições por classe/ano
@@ -131,7 +140,16 @@ const PLAN = (() => {
     let flor2000 = 0; if (cobertura2000) for (let k = 0; k < n; k++) if (m.imovel[k] && cobertura2000[k] >= p.hansenCoberturaMin) flor2000 += ha;
     const regenHa = [...feicoes.desmate, ...feicoes.seletiva].filter(f => f.regenerando).reduce((s, f) => s + f.areaHa, 0);
     if (regenHa > 0) alertasLegais.push(`${regenHa.toFixed(2)} ha de perda de floresta que hoje já está com vegetação (NDVI alto): confira na imagem se foi corte raso, exploração seletiva ou fogo.`);
-    return { classe, ano, tabela, feicoes, alertasLegais, floresta2000Ha: flor2000 };
+    // 6) histórico que restringe o manejo: duas seletivas na mesma área (não pode manejar) e seletiva + fogo (relatório de fogo)
+    const mDupla = new Uint8Array(n), mSelFogo = new Uint8Array(n);
+    let selHa = 0, fogoHa = 0;
+    for (let k = 0; k < n; k++) { if (!m.imovel[k]) continue; if (sel1[k]) selHa += ha; if (fogo[k]) fogoHa += ha; if (sel2[k]) mDupla[k] = 1; else if (sel1[k] && fogo[k]) mSelFogo[k] = 1; }
+    const fe = mk => G.vetorizar(g, mk, p.areaMinDegradHa), soma = fs => fs.reduce((t, f) => t + f.areaHa, 0);
+    const duplaF = fe(mDupla), selFogoF = fe(mSelFogo);
+    const restricoes = { seletivaHa: selHa, fogoHa, duplaSeletiva: { ha: soma(duplaF), feicoes: duplaF }, seletivaFogo: { ha: soma(selFogoF), feicoes: selFogoF } };
+    if (restricoes.duplaSeletiva.ha > 0) alertasLegais.push(`${restricoes.duplaSeletiva.ha.toFixed(2)} ha com duas explorações seletivas em anos diferentes na mesma área: essa área não pode entrar no manejo. Tire da AMF/UPA (${NORMAS.duplaSeletiva}).`);
+    if (restricoes.seletivaFogo.ha > 0) alertasLegais.push(`${restricoes.seletivaFogo.ha.toFixed(2)} ha com exploração seletiva e fogo na mesma área: apresente o relatório técnico de fogo na 1ª fase (${NORMAS.seletivaFogo}).`);
+    return { classe, ano, tabela, feicoes, alertasLegais, floresta2000Ha: flor2000, restricoes };
   }
   // arquivos no formato usado na SEMA-MT: DESMATE, EXP_SELETIVA, EXP_EVENTUAL
   function arquivosDinamica(din, zona) {
@@ -145,7 +163,17 @@ const PLAN = (() => {
       ...G.arquivosShapefile('DESMATE', 'poligono', [C('COD_DESMAT', 10), N('ANO', 5), C('AD', 50), C('ORIGEM_IMG', 50), D('DATA_IMG')], des, zona),
       ...G.arquivosShapefile('EXP_SELETIVA', 'poligono', [C('COD_EXP', 10), N('ANO', 4), C('ORIGEM_IMG', 50), D('DATA_IMG'), C('AUTEX', 50)], sel, zona),
       ...G.arquivosShapefile('EXP_EVENTUAL', 'poligono', [C('COD_EXP', 10), N('ANO', 4), C('CAUSA', 10), C('ORIGEM_IMG', 50), D('DATA_IMG')], fogo, zona),
+      ...arquivosRestricoes(din, zona),
     ];
+  }
+  // áreas que o histórico tira do manejo (duas seletivas) ou que pedem relatório de fogo (seletiva + fogo); camada de apoio da RT
+  function arquivosRestricoes(din, zona) {
+    const r = din.restricoes; if (!r) return [];
+    let i = 0;
+    const fs = [...r.duplaSeletiva.feicoes.map(f => ({ partes: f.partes, atrib: { ID: String(++i), TIPO: 'DUAS SELETIVAS', SITUACAO: 'FORA DO MANEJO', AREA_HA: +f.areaHa.toFixed(4) } })),
+      ...r.seletivaFogo.feicoes.map(f => ({ partes: f.partes, atrib: { ID: String(++i), TIPO: 'SELETIVA E FOGO', SITUACAO: 'RELATORIO DE FOGO', AREA_HA: +f.areaHa.toFixed(4) } }))];
+    if (!fs.length) return [];
+    return G.arquivosShapefile('RESTRICAO_HISTORICO', 'poligono', [{ nome: 'ID', tipo: 'C', tam: 10 }, { nome: 'TIPO', tipo: 'C', tam: 20 }, { nome: 'SITUACAO', tipo: 'C', tam: 20 }, { nome: 'AREA_HA', tipo: 'N', tam: 12, dec: 4 }], fs, zona);
   }
   // feições de WFS (PRODES/DETER) -> alertas classificados
   function classificarAlerta(at) {
@@ -364,6 +392,6 @@ const PLAN = (() => {
     return { numero, cnm, area, municipio, atos: atos.map(a => a.rotulo), achados, resumo, caracteres: t.length };
   }
 
-  return { PARAMETROS, NORMAS, organizarCar, mascarasCar, dinamica, arquivosDinamica, classificarAlerta, relevo, hidrografia, indices, logistica, arquivosLogistica, lerMatricula };
+  return { PARAMETROS, NORMAS, organizarCar, mascarasCar, dinamica, arquivosDinamica, arquivosRestricoes, classificarAlerta, relevo, hidrografia, indices, logistica, arquivosLogistica, lerMatricula };
 })();
 if (typeof module !== 'undefined') module.exports = PLAN;

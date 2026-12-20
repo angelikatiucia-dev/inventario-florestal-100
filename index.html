@@ -15,16 +15,20 @@
 <body>
 <header><img src="logo.png" alt="Florest" class="logo"><span class="sub">Inventário Florestal 100%</span><div id="usuario-topo" class="usuario-topo"></div><button id="btn-instalar" hidden>⬇ Instalar app</button></header>
 <div id="dica-instalar" class="dica-instalar" hidden></div>
+<div id="ex-rede" class="ex-rede" hidden></div>
 <nav>
+  <button data-aba="projeto">Projeto</button>
+  <button data-aba="planejamento" hidden>Planejamento</button>
+  <button data-aba="primeirafase" hidden>1ª fase</button>
   <button data-aba="mapa">Mapa</button>
   <button data-aba="coleta" class="ativo">Coleta</button>
   <button data-aba="arvores">Árvores</button>
   <button data-aba="identificar">Identificar</button>
-  <button data-aba="cubagem">Cubagem</button>
   <button data-aba="parcelas">Parcelas</button>
-  <button data-aba="projeto">Projeto</button>
+  <button data-aba="cubagem">Cubagem</button>
   <button data-aba="exportar">Exportar</button>
-  <button data-aba="planejamento" hidden>Planejamento</button>
+  <button data-aba="posinventario" hidden>Pós-inventário</button>
+  <button data-aba="exploracao" hidden>Exploração</button>
 </nav>
 <main>
   <section class="aba" id="aba-mapa" hidden></section>
@@ -36,6 +40,9 @@
   <section class="aba" id="aba-projeto" hidden></section>
   <section class="aba" id="aba-exportar" hidden></section>
   <section class="aba" id="aba-planejamento" hidden></section>
+  <section class="aba" id="aba-primeirafase" hidden></section>
+  <section class="aba" id="aba-posinventario" hidden></section>
+  <section class="aba" id="aba-exploracao" hidden></section>
 </main>
 <div id="login" class="login" hidden></div>
 <div id="toast" class="toast"></div>
@@ -50,6 +57,16 @@
 <script src="sema-mt.js"></script>
 <script src="planejamento-calc.js"></script>
 <script src="planejamento.js"></script>
+<script src="pos-calc.js"></script>
+<script src="docx.js"></script>
+<script src="pos-inventario.js"></script>
+<script src="protocolo.js"></script>
+<script src="primeira-fase.js"></script>
+<script src="exploracao-calc.js"></script>
+<script src="exploracao.js"></script>
+<script src="abertura.js"></script>
+<script src="cadastros.js"></script>
+<script src="monitoramento.js"></script>
 <script src="app.js"></script>
 <script src="auth.js"></script>
 </body>

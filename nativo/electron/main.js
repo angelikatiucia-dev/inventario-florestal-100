@@ -9,7 +9,7 @@ const HOSTS = ['storage.googleapis.com', 'sentinel-cogs.s3.us-west-2.amazonaws.c
 function criarJanela() {
   const win = new BrowserWindow({
     width: 1366, height: 900, minWidth: 900, minHeight: 600, title: 'Florest Inventário',
-    icon: path.join(__dirname, '..', 'build', 'icon.png'),
+    ...(fs.existsSync(path.join(__dirname, '..', 'build', 'icon.png')) ? { icon: path.join(__dirname, '..', 'build', 'icon.png') } : {}),
     webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'preload.js') },
   });
   Menu.setApplicationMenu(null);

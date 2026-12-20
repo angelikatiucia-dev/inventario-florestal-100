@@ -70,3 +70,73 @@ Na aba **Projeto** escolha **PMFS** ou **PEF** e informe a área (AMF no PMFS, �
 - Diagnóstico de porta-sementes e densidade (.xlsx).
 - Planilha primitiva (.xlsx).
 - Parcelas no modelo SIMLAM (.xlsx).
+
+## Ordem das abas (1.0.12)
+Projeto, Planejamento, 1ª fase, Mapa, Coleta, Árvores, Identificar, Parcelas, Cubagem, Exportar, Pós-inventário e Exploração.
+
+## 1ª fase (aba nova na versão 1.0.11, só para administrador)
+A Licença Florestal pode ser protocolada antes do inventário 100%, o que adianta a aprovação. A aba reúne os dados do imóvel e das partes, o histórico de exploração seletiva e fogo vindo da dinâmica do Planejamento, o checklist da pasta E-SAC (01 a 21), o pacote `.zip` da 1ª fase, o ofício das partes, a súmula de publicação e a resposta a notificação da 1ª fase.
+
+**Histórico da área (dinâmica do Planejamento):** o app guarda, por área, quantas explorações seletivas e quantos fogos aconteceram. Duas seletivas na mesma área: a área não pode entrar no manejo (sai da AMF/UPA). Seletiva e fogo na mesma área: o app inclui o relatório técnico de fogo (item 22) para a RT completar. A camada `RESTRICAO_HISTORICO` vai no DINAMICA.zip. Regra informada pela RT; a norma exata ainda precisa ser confirmada.
+
+## Pós-inventário (aba nova na versão 1.0.11, só para administrador)
+Depois do levantamento 100%, a aba **Pós-inventário** faz o processamento, preenche os termos de referência e organiza os arquivos para o protocolo no SIMLAM.
+
+**Dados:** as árvores coletadas no app ou um **ArquivoInventario.csv** no modelo do importador do SIMLAM feito em outro programa. Escolha a UPA, informe a área líquida e o ciclo de corte. A área de cada UT é opcional e serve para conferir a intensidade por UT.
+
+**Processamento (TR 02 SUGF, Formulário II):** nº de árvores e área basal por categoria, CAP de corte e de porta-semente, intensidade em área basal, volume de corte com e sem casca (total e por ha), estoque futuro = volume remanescente (m³/ha) + ciclo × 0,86, resíduo sem vistoria = 0,5 st × VCC de corte (como no Anexo II aprovado). Conferido com os Quadros de A a H aprovados da Faz. São Paulo (mesmos valores).
+
+**Conferência antes do protocolo:** plaquetas repetidas, corte abaixo do DMC, espécie proibida marcada para corte, intensidade acima de 30 m³/ha (UPA e UT), porta-sementes por espécie (10% e 3 árv./100 ha), espécies com até 3 árv./100 ha marcadas para corte, nome científico incompleto, árvores sem coordenada e infraestrutura acima de 2% da UPA. Decreto MT 1.313/2022, art. 37: 10% de remanescentes e 10% de porta-sementes por espécie (mínimo 3 árv./100 ha) e espécie com menos de 5 árv./100 ha no total é rara, com corte vedado. Ipê, cumaru e cedro (CITES): IN SEMA 06/2023, art. 11-A, incluído pela IN SEMA 01/2025 (UT de ~100 ha até 150 ha, 30 m³/ha por UT com compensação entre UTs da UPA, ciclo inicial de 35 anos, 10% e 3 árv./100 ha por UT, 15% e 4 árv./100 ha por UT para CITES e vulneráveis, controle do volume explorado pela RT) e IN Ibama 28/2024: DMC e intensidade por tipologia (aberta ou densa), espécies proibidas, densidade mínima de 5 árv./100 ha, retenção de 15% e 4 árv./100 ha por UT e exsicatas de 3% das árvores de corte, ou 1% com mais de 3 UPAs, mínimo 2 por UT (IN Ibama 5/2025, que alterou a 28/2024 e revogou o "todas mantidas até 4/100 ha"). Espécies vulneráveis (VU, Portaria MMA 148/2022) com corte precisam de 15% e 4 árv./100 ha de porta-sementes e saem num quadro próprio; as ameaçadas, as de ocorrência questionada e as de nome incompleto entram na relação de exsicatas para herbário. Também confere o que a SEMA já cobrou nas notificações das fazendas Vale do Verde: porta-semente com DAP abaixo de 50 cm (Decreto 1.313/2022, art. 37, II), DAP abaixo de 25 cm, altura abaixo de 4 m, espécies com ocorrência questionada no REFLORA, UT sem corte e, com o mapa carregado, árvore fora da UPA, árvore em APP e porta-semente/remanescente dentro de esplanada.
+
+**Termos de referência (Word editável):** Formulário II (roteiro do POA), Quadros de A a H (também em .xlsx, com o quadro das espécies comerciais por categoria), quadros de volume de toras por UT, Anexo II (pedido de aproveitamento de resíduo, sempre incluído na 2ª fase e nas respostas de NP da 2ª fase: 0,5 st por m³ de tora autorizada, mais a casca, IN SEMA 06/2023 e TR 08), declaração de eventos naturais e exploração incidente, ofício das partes e da relação jurídica e a publicação para DOE e jornal. Os números do inventário entram sozinhos; o que o app não sabe sai em amarelo como PREENCHER. Os dados do proprietário, do detentor e da RT ficam salvos no projeto.
+
+**Exportação para o protocolo (.zip), no modelo das pastas da Vale do Verde XX e XXII:**
+- **2ª fase (POA/AUTEX):** `Manejo <IMÓVEL>/2ª FASE/PROTOCOLO/` com os documentos numerados de 01 a 18+ na ordem do protocolo (os gerados pelo app já em .docx; os que vêm de fora como `NN. nome - FALTA.txt`, que somem quando marcados como prontos no checklist), `SIMLAM/` (ArquivoInventario.csv, quadros, diagnóstico, planilha primitiva, parcelas), `MAPA DIGITAL/` (shapefile do inventário e das parcelas em SIRGAS 2000) e `INFRAESTRUTURA/` (do Planejamento, no computador).
+- **1ª fase (Licença Florestal/e-SAC):** na aba 1ª fase. `1ª FASE/E-SAC/` de 01 a 21 (ofício e publicação gerados; 22 relatório de fogo quando houver), `WORD MANEJO/` e `mapa digital/` (dinâmica, do Planejamento).
+- **Resposta a notificação (NP):** cole os itens da NP; o app monta o ofício de atendimento item por item com a resposta sugerida (e o que ainda está pendente em amarelo) e junta só os documentos refeitos que cada item pede.
+
+O app não assina nem protocola: a RT revisa os .docx, salva em PDF numerado, assina (.p7s) e protocola no SIMLAM/e-SAC.
+
+## Exploração e monitoramento (aba nova na versão 1.0.12)
+A aba **Exploração** abre no celular de cada pessoa da equipe, sem internet. Cada usuário tem uma **função** (Projeto → Usuários): motosserrista, operador de arraste, repique, baldeio, romaneador ou encarregado. A administradora vê tudo.
+
+**Abertura da exploração (administradora, Exploração → Configurar).** Antes de começar, o app pede:
+- Dados da AUTEX e do detentor: número e validade da AUTEX, prefixo do código das árvores no SISFLORA (vem com a AUTEX), nome, CPF ou CNPJ, inscrição estadual (para a NF) e CC-SEMA do detentor.
+- Os arquivos aprovados pela SEMA em shape (.zip ou .shp/.dbf/.prj): UPA, UT, estradas, esplanadas, faixas e o inventário aprovado (INVENTARIO.shp, pontos, colunas do modelo SEMA: NUM_ARVORE, COD_UPA, COD_UT, FAIXA, CATEGORIA, COD_ESSEN, CAP, ALTURA, VCC, VSC…). O app reconhece cada arquivo pelo nome e a administradora confere antes de aplicar. As esplanadas viram os pátios (a que tem "central" ou "principal" no nome já fica como central). O volume aprovado (VCC/VSC do shape) passa a valer no saldo e nas comparações.
+- Um checklist mostra o que falta. Depois, o **pacote de abertura** (.json) leva configuração, mapa, inventário aprovado e logins para os celulares: no primeiro acesso, ele é importado na tela de login.
+
+**Árvores (motosserrista e arraste).** Lista e mapa com todas as árvores do inventário. Tocar numa árvore (na lista ou no mapa) abre a ficha de campo do inventário: espécie, categoria, CAP, DAP, altura, VCC, VSC, UT, faixa, X e Y e a distância de quem está com o celular. O mapa mostra a infraestrutura do pacote de mapa (UPA, UT, faixas, estradas e esplanadas) e pinta as árvores de corte pela etapa: para abater, abatida, na esplanada, repicada, não abatida.
+- Árvore de corte: o motosserrista confere a plaqueta e marca **Abatida**. Se não abater, marca o motivo (oca, morta, danificada, rachada, inacessível, outro).
+- Remanescente, porta-sementes e proibida: o app mostra **NÃO CORTAR** e não pede nada.
+- O operador de arraste vê as abatidas e marca **Arrastada** com a esplanada de chegada.
+- Cada registro grava quem fez, a hora e o GPS. Quem registrou pode desfazer em até 30 minutos; depois, só a administradora. Registro desfeito fica no histórico.
+
+**Repique (cadeia de custódia).** Na esplanada, a equipe abre a árvore pela plaqueta e lança todas as toras de uma vez, do pé para a ponta: 123A, 123B, 123C… Para cada tora: etiqueta QR (lida pela câmera ou digitada), D1 e D2 no pé, D3 e D4 na ponta, comprimento florestal e comercial. O volume é calculado por Smalian ou pela média dos 4 diâmetros (escolha em Configurar). O app sugere a próxima etiqueta da sequência, não aceita etiqueta repetida e avisa quando o volume passa do inventariado ou as toras ficam mais compridas que a árvore.
+
+**Etiquetas QR.** Geradas no escritório (Configurar), com número sequencial, em folhas A4 de 12, 24 ou 40 etiquetas. Ler a etiqueta em qualquer tela (📷 Ler etiqueta) mostra tudo sobre a tora: árvore, espécie, diâmetros, comprimentos, volume, UT, esplanada e romaneio.
+
+**Esplanadas e baldeio.** As esplanadas vêm do mapa (Configurar → Trazer do mapa); marque qual é a central. O baldeio para a central é registrado lendo a etiqueta ou pela plaqueta (todas as toras da árvore). No período restritivo (padrão 01/02 a 01/04, informado pela RT; conferir na Resolução CTF 10/2017 e na AUTEX) só entra no romaneio a tora que está na esplanada central.
+
+**Romaneio de carga.** O romaneador lê a etiqueta de cada tora que sobe no caminhão. Ao fechar, o app gera a planilha (.xlsx) com o cabeçalho do romaneio, as toras e o resumo por espécie, e a folha para imprimir. O lançamento no SISFLORA 2.0 e a emissão da GF e da NF ficam com o operador, que usa o certificado digital. O layout de importação do SISFLORA não é público: as colunas seguem o romaneio de campo e precisam ser conferidas com o modelo oficial antes do primeiro lançamento.
+
+**Modelo do SISFLORA.** A planilha segue o "Acompanhamento de Árvores" que o SISFLORA 2.0 exporta (ExportArvores.xlsx): Código, Essência, UT, Faixa, Longitude, Latitude, Esplanada, Volume (M3) e Situação. O código é o prefixo do projeto no SISFLORA (informado com a AUTEX) + a plaqueta + a letra da tora (51.4014.2024.185A); árvore que deu uma tora só fica sem letra. Árvore em pé sai como "Para Corte", tora no pátio como "Em Esplanada" e tora carregada como "Vendida". O romaneio leva uma aba nesse modelo com as toras da carga.
+
+**Conferência com o SISFLORA.** No Monitoramento, importe a planilha exportada do SISFLORA. O app avisa se o prefixo da planilha não for o da AUTEX do projeto e compara com o campo: tora no SISFLORA sem repique no app (possível crédito sem madeira), "Vendida" sem carga registrada, volume ou espécie diferente, árvore que não é de corte, repique ainda não lançado e tora do campo que não está no SISFLORA.
+
+**Volume autorizado.** A regra de tolerância do decreto foi retirada: o app não bloqueia nada por volume. Ele mostra o saldo por espécie (AUTEX digitada em Configurar ou, sem ela, o VCC de corte do inventário) e avisa quando o volume medido nas toras passa do autorizado.
+
+**Clientes e veículos.** Cadastro dos destinatários da madeira e dos veículos transportadores, com uma pasta para cada um:
+- Cliente: razão social, CNPJ/CPF, inscrição estadual, CC-SEMA, endereço, município, Licença de Operação (número e validade), documentos anexados (cartão CNPJ, IE, CC-SEMA, LO, parecer técnico da LO, em PDF ou foto) e fotos da fachada e do pátio tiradas pelo app, carimbadas com data, hora e coordenadas.
+- Veículo: placa (e do reboque), tipo, RENAVAM, proprietário, motorista padrão com CPF, capacidade e documentos (CRLV, CNH).
+- No romaneio, o romaneador escolhe o cliente e o veículo e tira a foto do caminhão carregado (com data e coordenadas). O romaneio não fecha sem CNPJ, IE, CC-SEMA e LO válida do cliente, fotos da fachada e do pátio, e a foto da carga. Foto do cliente com mais de 180 dias, falta do parecer da LO ou do CRLV geram alerta.
+- O romaneio guarda uma cópia dos dados do cliente e do veículo no dia da carga, com as coordenadas do destino (foto do pátio) e da carga. A pasta de cada um pode ser baixada em .zip.
+
+**Produção.** Por pessoa e por período: abates e arrastes (com o VCC do inventário), toras e volume do repique, baldeio, romaneios e dias trabalhados. Planilha para o pagamento por produção com o detalhe de cada registro.
+
+**Envio ao escritório.** Não há servidor: cada celular guarda os registros. Quando pega internet, o app avisa e a pessoa toca em **Enviar**, que gera um pacote (.json) para mandar por WhatsApp ou e-mail. No escritório, a administradora recebe os pacotes na mesma tela. O backup geral também leva a exploração.
+
+**Monitoramento (administradora).**
+- Inconsistências: abate de árvore que não é de corte; abate marcado longe da árvore (GPS de quem marcou x posição do inventário, para pegar árvore marcada sem a equipe ter chegado ao local); exploração e árvore abatida fora da UPA; deslocamento impossível entre dois abates; arraste ou repique sem abate; toras de árvore não abatida; espécie da tora diferente da árvore; volume acima do inventariado, acima de 40 m³ ou toras mais compridas que o dobro da altura; volume das toras quase igual ao do inventário em muitas árvores; etiqueta repetida, fora das faixas geradas ou fora de sequência; tora em dois romaneios; carga fora da esplanada central no período restritivo; espécie acima do autorizado ou sem autorização. Os critérios de volume vêm das auditorias do Ibama e são alertas, não limites legais.
+- Imagens de satélite: compara uma imagem de antes com uma de depois e marca onde o dossel abriu, separando dentro e fora da UPA (com uma faixa de 300 m em volta). Duas fontes: **Sentinel-2** (grátis, 10 m, revisita de ~5 dias), baixado automaticamente pelo programa de computador; e **PlanetScope** (pago, ~3 m, quase diário), importando duas cenas Analytic Surface Reflectance (4 ou 8 bandas, GeoTIFF) baixadas na conta Planet. Manchas fora da UPA saem em KML para o Google Earth.
+
+Bibliotecas de QR em `vendor/qr`: qrcode-generator (MIT) e jsQR (Apache 2.0).

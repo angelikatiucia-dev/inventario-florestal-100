@@ -216,8 +216,17 @@ async function plGerarDinamica() {
     plProgresso('Classificando e gerando os polígonos…'); await new Promise(ok => setTimeout(ok, 30));
     const din = PLAN.dinamica(PL.g, PL.m, { perda: PL.r.perda, cobertura2000: PL.r.cobertura, ndvi: PL.r.ndvi, alertas: [...semaDin, ...inpe.alertas, ...PL.d.importados] }, PL.d.params);
     PL.r.dinClasse = din.classe; PL.cache.dinamica = null;
-    PL.d.dinamica = { tabela: din.tabela, feicoes: din.feicoes, alertasLegais: din.alertasLegais, floresta2000Ha: din.floresta2000Ha, fontes, em: new Date().toISOString() };
+    PL.d.dinamica = { tabela: din.tabela, feicoes: din.feicoes, alertasLegais: din.alertasLegais, floresta2000Ha: din.floresta2000Ha, restricoes: din.restricoes, fontes, em: new Date().toISOString() };
   });
+}
+// Regra da RT: duas seletivas na mesma área = fora do manejo; uma seletiva + fogo = relatório técnico de fogo na 1ª fase.
+function plHistoricoManejo(din) {
+  const r = din.restricoes; if (!r) return '<p class="dica">Gere a dinâmica de novo para ver o histórico de seletiva e fogo por área.</p>';
+  return `<table class="lista"><tr><th>Histórico para o manejo</th><th>Área (ha)</th><th>O que fazer</th></tr>
+    <tr><td>Exploração seletiva (qualquer ano)</td><td>${plHa(r.seletivaHa)}</td><td>${r.seletivaHa > 0 ? 'Informar na 1ª fase (exploração seletiva anterior)' : '—'}</td></tr>
+    <tr><td>Fogo (qualquer ano)</td><td>${plHa(r.fogoHa)}</td><td>${r.fogoHa > 0 ? 'Informar na 1ª fase' : '—'}</td></tr>
+    <tr><td><b>Duas seletivas na mesma área</b></td><td>${plHa(r.duplaSeletiva.ha)}</td><td>${r.duplaSeletiva.ha > 0 ? '<b>Não pode manejar: tirar da AMF/UPA</b>' : 'ok'}</td></tr>
+    <tr><td><b>Seletiva + fogo na mesma área</b></td><td>${plHa(r.seletivaFogo.ha)}</td><td>${r.seletivaFogo.ha > 0 ? '<b>Apresentar o relatório técnico de fogo</b>' : 'ok'}</td></tr></table>`;
 }
 function plExportarDinamica() {
   const din = PL.d.dinamica; if (!din) return;
@@ -416,7 +425,7 @@ function plRelatorio() {
 ${d.sema ? `<h2>1b. Base da SEMA-MT (geoportal)</h2>${plSemaHtml(d)}` : ''}
 <h2>2. Dinâmica de desmatamento (2000 até hoje)</h2>${din ? `<p>Floresta em 2000 dentro do imóvel: <b>${plHa(din.floresta2000Ha)} ha</b>.</p>
 <table><tr><th>Ano</th><th>Desmate (ha)</th><th>Exploração seletiva (ha)</th><th>Fogo (ha)</th></tr>${anos.map(a => `<tr><td>${a}</td><td>${plHa(din.tabela[a].desmate)}</td><td>${plHa(din.tabela[a].seletiva)}</td><td>${plHa(din.tabela[a].fogo)}</td></tr>`).join('')}</table>
-${din.alertasLegais.map(a => `<div class="alerta">${esc(a)}</div>`).join('')}<p class="dica">Fontes: ${din.fontes.map(esc).join('; ')}. Arquivos: DESMATE, EXP_SELETIVA e EXP_EVENTUAL.</p>` : '<p>Não gerada.</p>'}
+${plHistoricoManejo(din)}${din.alertasLegais.map(a => `<div class="alerta">${esc(a)}</div>`).join('')}<p class="dica">Fontes: ${din.fontes.map(esc).join('; ')}. Arquivos: DESMATE, EXP_SELETIVA e EXP_EVENTUAL.</p>` : '<p>Não gerada.</p>'}
 <h2>3. Matrícula</h2>${mat ? `<table>${linha('Matrícula', esc(mat.numero))}${linha('CNM', esc(mat.cnm))}${linha('Área na matrícula', esc(mat.area) + (mat.area ? ' ha' : ''))}${linha('Município', esc(mat.municipio))}${linha('Atos encontrados', esc(mat.atos.join(', ')))}</table>
 <div class="alerta">${esc(mat.resumo)}</div>${mat.achados.filter(a => a.atos.length).map(a => `<h3>${esc(a.nome)}</h3>${a.atos.map(x => `<p><b>${esc(x.rotulo)}</b>${x.areas.length ? ` (${esc(x.areas.join(', '))} ha)` : ''}: …${esc(x.trecho)}…</p>`).join('')}`).join('')}` : '<p>Não lida.</p>'}
 <h2>4. Relevo, hidrografia e índices</h2>${rel ? `<table><tr><th>Classe de declividade (Embrapa)</th><th>Área (ha)</th></tr>${rel.classes.map(c => `<tr><td>${esc(c.nome)} (${c.de}–${c.ate < 1e8 ? c.ate : '∞'}%)</td><td>${plHa(c.ha)}</td></tr>`).join('')}</table>
@@ -436,6 +445,7 @@ ${lg.alertas.map(a => `<div class="alerta">${esc(a)}</div>`).join('')}` : '<p>N�
 
 // ---------- mapa ----------
 const plRealce = v => isNaN(v) ? 0 : Math.min(255, Math.round(Math.pow(v / 255, 0.6) * 255 * 1.25)); // a floresta fica escura no TCI
+const PL_ZOOM_MIN = 0.2, PL_ZOOM_MAX = 500; // metros por pixel
 function plVistaInicial(c) {
   const [x0, y0, x1, y1] = GEO.limites(PL.d.car.camadas.imovel.feicoes);
   return { E: (x0 + x1) / 2, N: (y0 + y1) / 2, mpp: Math.max((x1 - x0) / c.clientWidth, (y1 - y0) / c.clientHeight) * 1.08 };
@@ -460,7 +470,8 @@ function plCamadasRaster() {
 function plDesenhar() {
   const c = $('#pl-canvas'); if (!c || !PL.d?.car) return;
   const dpr = devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight; if (c.width !== W * dpr || c.height !== H * dpr) { c.width = W * dpr; c.height = H * dpr; }
-  if (!PL.vista) PL.vista = plVistaInicial(c);
+  if (!W || !H) return; // ainda sem tamanho na tela
+  if (!PL.vista || !isFinite(PL.vista.mpp) || !isFinite(PL.vista.E) || !isFinite(PL.vista.N) || PL.vista.mpp <= 0) PL.vista = plVistaInicial(c);
   const g2 = c.getContext('2d'), v = PL.vista, tx = E => (E - v.E) / v.mpp + W / 2, ty = N => (v.N - N) / v.mpp + H / 2;
   g2.setTransform(dpr, 0, 0, dpr, 0, 0); g2.fillStyle = '#1d2a1c'; g2.fillRect(0, 0, W, H);
   if (PL.semaImg && !PL.ocultas.semaImg) { const [a0, b0, a1, b1] = PL.semaImg.ext; g2.imageSmoothingEnabled = true; g2.drawImage(PL.semaImg.bmp, tx(a0), ty(b1), (a1 - a0) / v.mpp, (b1 - b0) / v.mpp); }
@@ -494,7 +505,11 @@ function plLigarMapa() {
   c.onpointermove = e => { const v = PL.vista; if (v && arr) { const dx = e.clientX - arr[0], dy = e.clientY - arr[1]; if (Math.abs(dx) + Math.abs(dy) > 2) moveu = true; v.E -= dx * v.mpp; v.N += dy * v.mpp; arr = [e.clientX, e.clientY]; plDesenhar(); }
     const [x, y] = paraUtm(e), [lo, la] = GEO.utmParaGeo(x, y, PL.d.car.zona), info = $('#pl-coord'); if (info) info.textContent = `${x.toFixed(0)} E  ${y.toFixed(0)} N  (${CALC.gms ? CALC.gms(la, 'lat') + ' ' + CALC.gms(lo, 'lon') : la.toFixed(5) + ', ' + lo.toFixed(5)})`; };
   c.onpointerup = async e => { arr = null; if (!moveu && PL.modo === 'acesso') { PL.d.acesso = paraUtm(e); PL.modo = null; await plSalvar(); avisar('Ponto de acesso marcado. Clique em "Projetar" de novo.'); telaPlanejamento(); } };
-  c.onwheel = e => { e.preventDefault(); const v = PL.vista, [x, y] = paraUtm(e), f = e.deltaY > 0 ? 1.25 : 0.8; v.E = x + (v.E - x) * f; v.N = y + (v.N - y) * f; v.mpp *= f; plDesenhar(); };
+  // trackpad do Mac manda muitos eventos pequenos: zoom proporcional ao deslocamento e com limites
+  c.onwheel = e => { e.preventDefault(); const v = PL.vista; if (!v) return; const [x, y] = paraUtm(e), d = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+    const mpp = Math.min(PL_ZOOM_MAX, Math.max(PL_ZOOM_MIN, v.mpp * Math.exp(Math.max(-1, Math.min(1, d * 0.002))))), f = mpp / v.mpp;
+    v.E = x + (v.E - x) * f; v.N = y + (v.N - y) * f; v.mpp = mpp; plDesenhar(); };
+  c.ondblclick = () => { PL.vista = null; plDesenhar(); };
   new ResizeObserver(plDesenhar).observe(c);
 }
 
@@ -542,9 +557,10 @@ async function telaPlanejamento() {
       <button class="grande" id="pl-din">${din ? '↻ Gerar de novo' : '▶ Gerar dinâmica'}</button>
       ${din ? `<table class="lista"><tr><th>Ano</th><th>Desmate</th><th>Seletiva</th><th>Fogo</th></tr>${anos.map(a => `<tr><td>${a}</td><td>${plHa(din.tabela[a].desmate)}</td><td>${plHa(din.tabela[a].seletiva)}</td><td>${plHa(din.tabela[a].fogo)}</td></tr>`).join('')}</table>
         <p class="dica">Floresta em 2000: ${plHa(din.floresta2000Ha)} ha. Polígonos: ${din.feicoes.desmate.length} desmate, ${din.feicoes.seletiva.length} seletiva, ${din.feicoes.fogo.length} fogo.</p>
+        ${plHistoricoManejo(din)}
         ${din.alertasLegais.map(a => `<div class="alerta">${esc(a)}</div>`).join('')}
         <p class="dica">Fontes: ${din.fontes.map(esc).join('; ')}</p>
-        <button class="grande" id="pl-din-exp">⬇ DINAMICA.zip (DESMATE, EXP_SELETIVA, EXP_EVENTUAL)</button>` : ''}
+        <button class="grande" id="pl-din-exp">⬇ DINAMICA.zip (DESMATE, EXP_SELETIVA, EXP_EVENTUAL e RESTRICAO_HISTORICO)</button>` : ''}
       <div class="pl-sub"><b>Somar camadas da RT</b> (ex.: seletiva ou fogo interpretados no QGIS, MapBiomas Fogo, dinâmica antiga)
         <div class="linha2"><select id="pl-imp-classe"><option value="desmate">Desmate</option><option value="seletiva">Exploração seletiva</option><option value="fogo">Fogo (eventual)</option></select>
         <input id="pl-imp-ano" type="number" placeholder="ano (se não houver campo ANO)"></div>
@@ -586,8 +602,8 @@ async function telaPlanejamento() {
       ...(PL.semaImg ? [['semaImg', 'Imagem ' + PL.semaImg.nome]] : []),
       ...(d.sema ? SEMA.CAMADAS.filter(c => d.sema.dados[c.id]?.feicoes.length).map(c => ['s_' + c.id, 'SEMA: ' + c.nome]) : []),
       ...(lg ? [['principal', 'Principal'], ['secundarias', 'Secundárias'], ['esplanadas', 'Esplanadas'], ['faixas', 'Faixas'], ['travessias', 'Travessias']] : [])].map(([id, nome]) => `<label><input type="checkbox" data-camada="${id}" ${(id.startsWith('s_') ? plSemaOculta(id.slice(2)) : PL.ocultas[id]) ? '' : 'checked'}> ${esc(nome)}</label>`).join('')}</div>
-    <canvas id="pl-canvas" class="${PL.modo === 'acesso' ? 'mirando' : ''}"></canvas>
-    <div class="dica" id="pl-coord">${PL.modo === 'acesso' ? 'Clique no mapa onde a estrada de acesso chega ao imóvel.' : 'Arraste para mover, roda do mouse para aproximar.'}</div>
+    <div class="pl-tela"><canvas id="pl-canvas" class="${PL.modo === 'acesso' ? 'mirando' : ''}"></canvas><button id="pl-centro" class="pl-centro" title="Centralizar no imóvel (ou duplo clique no mapa)">⌖ Centralizar</button></div>
+    <div class="dica" id="pl-coord">${PL.modo === 'acesso' ? 'Clique no mapa onde a estrada de acesso chega ao imóvel.' : 'Arraste para mover, rolagem para aproximar, duplo clique para centralizar.'}</div>
    </div>
   </div>`;
   const on = (id, ev, fn) => { const x = $('#' + id); if (x) x[ev] = fn; };
@@ -610,6 +626,7 @@ async function telaPlanejamento() {
   on('pl-acesso-limpar', 'onclick', async () => { d.acesso = null; await plSalvar(); telaPlanejamento(); });
   on('pl-log', 'onclick', plProjetarLogistica); on('pl-log-exp', 'onclick', plExportarLogistica); on('pl-campo', 'onclick', plEnviarCampo);
   on('pl-rel-html', 'onclick', plRelatorio);
+  on('pl-centro', 'onclick', () => { PL.vista = null; plDesenhar(); });
   document.querySelectorAll('#aba-planejamento [data-par]').forEach(i => i.onchange = async () => { const v = num(i.value); if (v != null) { d.params[i.dataset.par] = v; await plSalvar(); } });
   document.querySelectorAll('#aba-planejamento [data-camada]').forEach(i => i.onchange = () => { PL.ocultas[i.dataset.camada] = !i.checked; plDesenhar(); });
   plLigarMapa(); plDesenhar();

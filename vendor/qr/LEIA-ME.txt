@@ -1,0 +1,2 @@
+qrcode-generator 2.0.4 (c) 2009 Kazuhiko Arase, MIT license
+jsQR 1.4.0 (c) Cosmo Wolfe, Apache License 2.0 (LICENSE-jsQR)
