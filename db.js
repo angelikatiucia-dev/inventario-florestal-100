@@ -20,7 +20,16 @@ const DB = (() => {
         if (!tem('amostras')) db.createObjectStore('amostras', { keyPath: 'id' });
         if (!tem('usuarios')) db.createObjectStore('usuarios', { keyPath: 'login' });
       };
-      req.onsuccess = () => { conexao = req.result; ok(conexao); };
+      req.onsuccess = () => {
+        conexao = req.result;
+        // se outra aba abrir uma versão mais nova do app, esta fecha e recarrega (não trava a atualização)
+        conexao.onversionchange = () => { conexao.close(); conexao = null; location.reload(); };
+        ok(conexao);
+      };
+      req.onblocked = () => {
+        const t = document.getElementById('toast');
+        if (t) { t.textContent = 'Atualizando o app: feche as outras abas ou janelas do Inventário abertas e recarregue esta página.'; t.className = 'toast erro'; }
+      };
       req.onerror = () => erro(req.error);
     });
   }
