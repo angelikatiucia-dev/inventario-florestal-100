@@ -21,13 +21,13 @@ const AUTH = (() => {
 
   async function usuarios() { return DB.listar('usuarios'); }
 
-  async function criar({ login, nome, papel, senha }) {
+  async function criar({ login, nome, papel, senha, funcao }) {
     login = normLogin(login);
     if (!/^[a-z0-9._-]{3,30}$/.test(login)) throw new Error('Login: 3 a 30 letras, números, ponto, hífen ou _ (sem espaço nem acento).');
     if (!nome?.trim()) throw new Error('Informe o nome.');
     const e = validarSenha(senha); if (e) throw new Error(e);
     if ((await usuarios()).find(u => u.login === login)) throw new Error('Já existe um usuário com esse login.');
-    const u = { login, nome: nome.trim(), papel: papel === 'admin' ? 'admin' : 'campo', ativo: true, ...(await novoHash(senha)), criadoEm: new Date().toISOString(), alteradoEm: new Date().toISOString() };
+    const u = { login, nome: nome.trim(), papel: papel === 'admin' ? 'admin' : 'campo', funcao: funcao || '', ativo: true, ...(await novoHash(senha)), criadoEm: new Date().toISOString(), alteradoEm: new Date().toISOString() };
     await DB.salvar('usuarios', u); return u;
   }
 
@@ -48,14 +48,14 @@ const AUTH = (() => {
     const u = (await usuarios()).find(x => x.login === normLogin(login));
     if (!u || !(await resumo(senha, u.sal) === u.hash)) throw new Error('Login ou senha incorretos.');
     if (!u.ativo) throw new Error('Usuário desativado. Fale com a administradora.');
-    const sessao = { login: u.login, nome: u.nome, papel: u.papel, desde: new Date().toISOString() };
+    const sessao = { login: u.login, nome: u.nome, papel: u.papel, funcao: u.funcao || '', desde: new Date().toISOString() };
     await DB.salvarConfig('login', sessao); return sessao;
   }
 
   async function atual() {
     const s = await DB.obterConfig('login'); if (!s) return null;
     const u = (await usuarios()).find(x => x.login === s.login);
-    return u && u.ativo ? { ...s, nome: u.nome, papel: u.papel } : null;
+    return u && u.ativo ? { ...s, nome: u.nome, papel: u.papel, funcao: u.funcao || '' } : null;
   }
 
   async function sair() { await DB.salvarConfig('login', null); }
@@ -141,14 +141,17 @@ function mostrarUsuarioNoTopo() {
   document.querySelector('nav button[data-aba="posinventario"]').hidden = !ehAdmin;
   // 1ª fase: pode ser protocolada antes do inventário 100%
   document.querySelector('nav button[data-aba="primeirafase"]').hidden = !ehAdmin;
+  // Exploração: todos (cada um vê o que a sua função registra)
+  document.querySelector('nav button[data-aba="exploracao"]').hidden = !u;
 }
 
 // Seção de usuários (só administrador) — fica no topo da aba Projeto.
 async function htmlUsuarios() {
   const lista = (await AUTH.usuarios()).sort((a, b) => a.nome.localeCompare(b.nome));
   return `<h3>Usuários</h3>
-    <table class="lista"><thead><tr><th>Nome</th><th>Login</th><th>Papel</th><th></th></tr></thead><tbody>
+    <table class="lista"><thead><tr><th>Nome</th><th>Login</th><th>Papel</th><th>Função na exploração</th><th></th></tr></thead><tbody>
     ${lista.map(u => `<tr class="${u.ativo ? '' : 'inativo'}"><td>${esc(u.nome)}</td><td>${esc(u.login)}</td><td>${u.papel === 'admin' ? 'Admin' : 'Campo'}${u.ativo ? '' : ' (desativado)'}</td>
+      <td><select data-ufuncao="${esc(u.login)}"><option value="">—</option>${EXP.FUNCOES.map(([v, t]) => `<option value="${v}" ${u.funcao === v ? 'selected' : ''}>${t}</option>`).join('')}</select></td>
       <td><button class="link" data-usenha="${esc(u.login)}">senha</button>
       <button class="link" data-upapel="${esc(u.login)}">${u.papel === 'admin' ? 'tornar campo' : 'tornar admin'}</button>
       <button class="link perigo" data-uativo="${esc(u.login)}">${u.ativo ? 'desativar' : 'reativar'}</button></td></tr>`).join('')}
@@ -157,6 +160,7 @@ async function htmlUsuarios() {
     <div class="linha2"><label>Nome<input id="u-nome" placeholder="ex.: João (Equipe 1)"></label><label>Login<input id="u-login" autocapitalize="none" placeholder="ex.: joao"></label></div>
     <div class="linha2"><label>Senha inicial<input id="u-senha" type="text" autocomplete="off"></label>
     <label>Papel<select id="u-papel"><option value="campo">Campo (coleta)</option><option value="admin">Administrador</option></select></label></div>
+    <label>Função na exploração (para a produção)<select id="u-funcao"><option value="">— (inventário)</option>${EXP.FUNCOES.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>
     <button id="u-criar">+ Criar usuário</button>
     <p class="dica">Para usar os mesmos logins em outros celulares, exporte o arquivo de usuários e importe no primeiro acesso do outro aparelho (o backup também leva os usuários). As senhas vão protegidas, nunca em texto.</p>
     <button id="u-exportar">Exportar usuários (.json)</button>`;
@@ -166,7 +170,7 @@ function ligarUsuarios() {
   const recarregar = () => telaProjeto();
   const tenta = fn => async ev => { try { await fn(ev); } catch (e) { avisar(e.message, 'erro'); } };
   $('#u-criar').onclick = tenta(async () => {
-    await AUTH.criar({ nome: $('#u-nome').value, login: $('#u-login').value, senha: $('#u-senha').value, papel: $('#u-papel').value });
+    await AUTH.criar({ nome: $('#u-nome').value, login: $('#u-login').value, senha: $('#u-senha').value, papel: $('#u-papel').value, funcao: $('#u-funcao').value });
     avisar('Usuário criado.'); recarregar();
   });
   $('#u-exportar').onclick = tenta(async () => {
@@ -180,6 +184,9 @@ function ligarUsuarios() {
   document.querySelectorAll('[data-upapel]').forEach(b => b.onclick = tenta(async () => {
     const u = (await AUTH.usuarios()).find(x => x.login === b.dataset.upapel);
     await AUTH.alterar(u.login, { papel: u.papel === 'admin' ? 'campo' : 'admin' }); await revalidarSessao(); recarregar();
+  }));
+  document.querySelectorAll('[data-ufuncao]').forEach(sel => sel.onchange = tenta(async () => {
+    await AUTH.alterar(sel.dataset.ufuncao, { funcao: sel.value }); await revalidarSessao(); avisar('Função alterada.');
   }));
   document.querySelectorAll('[data-uativo]').forEach(b => b.onclick = tenta(async () => {
     const u = (await AUTH.usuarios()).find(x => x.login === b.dataset.uativo);

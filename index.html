@@ -15,6 +15,7 @@
 <body>
 <header><img src="logo.png" alt="Florest" class="logo"><span class="sub">Inventário Florestal 100%</span><div id="usuario-topo" class="usuario-topo"></div><button id="btn-instalar" hidden>⬇ Instalar app</button></header>
 <div id="dica-instalar" class="dica-instalar" hidden></div>
+<div id="ex-rede" class="ex-rede" hidden></div>
 <nav>
   <button data-aba="projeto">Projeto</button>
   <button data-aba="planejamento" hidden>Planejamento</button>
@@ -27,6 +28,7 @@
   <button data-aba="cubagem">Cubagem</button>
   <button data-aba="exportar">Exportar</button>
   <button data-aba="posinventario" hidden>Pós-inventário</button>
+  <button data-aba="exploracao" hidden>Exploração</button>
 </nav>
 <main>
   <section class="aba" id="aba-mapa" hidden></section>
@@ -40,6 +42,7 @@
   <section class="aba" id="aba-planejamento" hidden></section>
   <section class="aba" id="aba-primeirafase" hidden></section>
   <section class="aba" id="aba-posinventario" hidden></section>
+  <section class="aba" id="aba-exploracao" hidden></section>
 </main>
 <div id="login" class="login" hidden></div>
 <div id="toast" class="toast"></div>
@@ -59,6 +62,9 @@
 <script src="pos-inventario.js"></script>
 <script src="protocolo.js"></script>
 <script src="primeira-fase.js"></script>
+<script src="exploracao-calc.js"></script>
+<script src="exploracao.js"></script>
+<script src="monitoramento.js"></script>
 <script src="app.js"></script>
 <script src="auth.js"></script>
 </body>

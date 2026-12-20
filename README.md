@@ -71,8 +71,8 @@ Na aba **Projeto** escolha **PMFS** ou **PEF** e informe a área (AMF no PMFS, �
 - Planilha primitiva (.xlsx).
 - Parcelas no modelo SIMLAM (.xlsx).
 
-## Ordem das abas (1.0.11)
-Projeto, Planejamento, 1ª fase, Mapa, Coleta, Árvores, Identificar, Parcelas, Cubagem, Exportar e Pós-inventário.
+## Ordem das abas (1.0.12)
+Projeto, Planejamento, 1ª fase, Mapa, Coleta, Árvores, Identificar, Parcelas, Cubagem, Exportar, Pós-inventário e Exploração.
 
 ## 1ª fase (aba nova na versão 1.0.11, só para administrador)
 A Licença Florestal pode ser protocolada antes do inventário 100%, o que adianta a aprovação. A aba reúne os dados do imóvel e das partes, o histórico de exploração seletiva e fogo vindo da dinâmica do Planejamento, o checklist da pasta E-SAC (01 a 21), o pacote `.zip` da 1ª fase, o ofício das partes, a súmula de publicação e a resposta a notificação da 1ª fase.
@@ -96,3 +96,32 @@ Depois do levantamento 100%, a aba **Pós-inventário** faz o processamento, pre
 - **Resposta a notificação (NP):** cole os itens da NP; o app monta o ofício de atendimento item por item com a resposta sugerida (e o que ainda está pendente em amarelo) e junta só os documentos refeitos que cada item pede.
 
 O app não assina nem protocola: a RT revisa os .docx, salva em PDF numerado, assina (.p7s) e protocola no SIMLAM/e-SAC.
+
+## Exploração e monitoramento (aba nova na versão 1.0.12)
+A aba **Exploração** abre no celular de cada pessoa da equipe, sem internet. Cada usuário tem uma **função** (Projeto → Usuários): motosserrista, operador de arraste, repique, baldeio, romaneador ou encarregado. A administradora vê tudo.
+
+**Árvores (motosserrista e arraste).** Lista e mapa com todas as árvores do inventário. Tocar numa árvore (na lista ou no mapa) abre a ficha de campo do inventário: espécie, categoria, CAP, DAP, altura, VCC, VSC, UT, faixa, X e Y e a distância de quem está com o celular. O mapa mostra a infraestrutura do pacote de mapa (UPA, UT, faixas, estradas e esplanadas) e pinta as árvores de corte pela etapa: para abater, abatida, na esplanada, repicada, não abatida.
+- Árvore de corte: o motosserrista confere a plaqueta e marca **Abatida**. Se não abater, marca o motivo (oca, morta, danificada, rachada, inacessível, outro).
+- Remanescente, porta-sementes e proibida: o app mostra **NÃO CORTAR** e não pede nada.
+- O operador de arraste vê as abatidas e marca **Arrastada** com a esplanada de chegada.
+- Cada registro grava quem fez, a hora e o GPS. Quem registrou pode desfazer em até 30 minutos; depois, só a administradora. Registro desfeito fica no histórico.
+
+**Repique (cadeia de custódia).** Na esplanada, a equipe abre a árvore pela plaqueta e lança todas as toras de uma vez, do pé para a ponta: 123A, 123B, 123C… Para cada tora: etiqueta QR (lida pela câmera ou digitada), D1 e D2 no pé, D3 e D4 na ponta, comprimento florestal e comercial. O volume é calculado por Smalian ou pela média dos 4 diâmetros (escolha em Configurar). O app sugere a próxima etiqueta da sequência, não aceita etiqueta repetida e avisa quando o volume passa do inventariado ou as toras ficam mais compridas que a árvore.
+
+**Etiquetas QR.** Geradas no escritório (Configurar), com número sequencial, em folhas A4 de 12, 24 ou 40 etiquetas. Ler a etiqueta em qualquer tela (📷 Ler etiqueta) mostra tudo sobre a tora: árvore, espécie, diâmetros, comprimentos, volume, UT, esplanada e romaneio.
+
+**Esplanadas e baldeio.** As esplanadas vêm do mapa (Configurar → Trazer do mapa); marque qual é a central. O baldeio para a central é registrado lendo a etiqueta ou pela plaqueta (todas as toras da árvore). No período restritivo (padrão 01/02 a 01/04, informado pela RT; conferir na Resolução CTF 10/2017 e na AUTEX) só entra no romaneio a tora que está na esplanada central.
+
+**Romaneio de carga.** O romaneador lê a etiqueta de cada tora que sobe no caminhão. Ao fechar, o app gera a planilha (.xlsx) com o cabeçalho do romaneio, as toras e o resumo por espécie, e a folha para imprimir. O lançamento no SISFLORA 2.0 e a emissão da GF e da NF ficam com o operador, que usa o certificado digital. O layout de importação do SISFLORA não é público: as colunas seguem o romaneio de campo e precisam ser conferidas com o modelo oficial antes do primeiro lançamento.
+
+**Volume autorizado.** A regra de tolerância do decreto foi retirada: o app não bloqueia nada por volume. Ele mostra o saldo por espécie (AUTEX digitada em Configurar ou, sem ela, o VCC de corte do inventário) e avisa quando o volume medido nas toras passa do autorizado.
+
+**Produção.** Por pessoa e por período: abates e arrastes (com o VCC do inventário), toras e volume do repique, baldeio, romaneios e dias trabalhados. Planilha para o pagamento por produção com o detalhe de cada registro.
+
+**Envio ao escritório.** Não há servidor: cada celular guarda os registros. Quando pega internet, o app avisa e a pessoa toca em **Enviar**, que gera um pacote (.json) para mandar por WhatsApp ou e-mail. No escritório, a administradora recebe os pacotes na mesma tela. O backup geral também leva a exploração.
+
+**Monitoramento (administradora).**
+- Inconsistências: abate de árvore que não é de corte; abate marcado longe da árvore (GPS de quem marcou x posição do inventário, para pegar árvore marcada sem a equipe ter chegado ao local); exploração e árvore abatida fora da UPA; deslocamento impossível entre dois abates; arraste ou repique sem abate; toras de árvore não abatida; espécie da tora diferente da árvore; volume acima do inventariado, acima de 40 m³ ou toras mais compridas que o dobro da altura; volume das toras quase igual ao do inventário em muitas árvores; etiqueta repetida, fora das faixas geradas ou fora de sequência; tora em dois romaneios; carga fora da esplanada central no período restritivo; espécie acima do autorizado ou sem autorização. Os critérios de volume vêm das auditorias do Ibama e são alertas, não limites legais.
+- Imagens de satélite: compara uma imagem de antes com uma de depois e marca onde o dossel abriu, separando dentro e fora da UPA (com uma faixa de 300 m em volta). Duas fontes: **Sentinel-2** (grátis, 10 m, revisita de ~5 dias), baixado automaticamente pelo programa de computador; e **PlanetScope** (pago, ~3 m, quase diário), importando duas cenas Analytic Surface Reflectance (4 ou 8 bandas, GeoTIFF) baixadas na conta Planet. Manchas fora da UPA saem em KML para o Google Earth.
+
+Bibliotecas de QR em `vendor/qr`: qrcode-generator (MIT) e jsQR (Apache 2.0).

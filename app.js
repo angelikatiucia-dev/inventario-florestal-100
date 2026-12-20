@@ -194,8 +194,8 @@ function mostrarAba(nome) {
   document.body.classList.toggle('largo', nome === 'planejamento' || nome === 'posinventario' || nome === 'primeirafase');
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('ativo', b.dataset.aba === nome));
   document.querySelectorAll('section.aba').forEach(s => s.hidden = s.id !== 'aba-' + nome);
-  ({ mapa: telaMapa, coleta: telaColeta, arvores: telaArvores, identificar: telaIdentificar, cubagem: telaCubagem, parcelas: telaParcelas, projeto: telaProjeto, exportar: telaExportar, planejamento: telaPlanejamento, posinventario: telaPosInventario, primeirafase: telaPrimeiraFase })[nome]();
-  if (nome === 'coleta' || nome === 'mapa' || nome === 'parcelas' || TRILHA.ativa) iniciarGps(); else pararGps();
+  ({ mapa: telaMapa, coleta: telaColeta, arvores: telaArvores, identificar: telaIdentificar, cubagem: telaCubagem, parcelas: telaParcelas, projeto: telaProjeto, exportar: telaExportar, planejamento: telaPlanejamento, posinventario: telaPosInventario, primeirafase: telaPrimeiraFase, exploracao: telaExploracao })[nome]();
+  if (nome === 'coleta' || nome === 'mapa' || nome === 'parcelas' || nome === 'exploracao' || TRILHA.ativa) iniciarGps(); else pararGps();
 }
 
 // ----- Coleta -----
@@ -574,7 +574,7 @@ function exportarResumoUt() {
 }
 
 async function exportarBackup() {
-  const dados = { tipo: 'inventario100-backup', versao: 1, data: new Date().toISOString(), equipe: S.sessao.equipe, projeto: S.projeto, arvores: S.arvores, cubagens: S.cubagens, referencias: S.referencias, trilhas: S.trilhas, fotos: S.fotosMapa, parcelas: S.parcelas, amostras: S.amostras, usuarios: await AUTH.usuarios(), exportadoPor: S.usuario?.login };
+  const dados = { tipo: 'inventario100-backup', versao: 1, data: new Date().toISOString(), equipe: S.sessao.equipe, projeto: S.projeto, arvores: S.arvores, cubagens: S.cubagens, referencias: S.referencias, trilhas: S.trilhas, fotos: S.fotosMapa, parcelas: S.parcelas, amostras: S.amostras, ...(await exDadosBackup()), usuarios: await AUTH.usuarios(), exportadoPor: S.usuario?.login };
   baixar(nomeArq('Backup_' + (S.sessao.equipe || 'aparelho').replace(/[^\w-]+/g, '_')) + '.json', JSON.stringify(dados), 'application/json');
 }
 
@@ -597,6 +597,7 @@ async function importarBackup(input, substituirProjeto) {
   S.parcelas = await DB.listar('parcelas'); S.amostras = await DB.listar('amostras');
   S.referencias = await DB.listar('referencias');
   S.arvores = await DB.listar('arvores'); S.cubagens = await DB.listar('cubagens');
+  await exImportarBackup(d);
   const dups = plaquetasDuplicadas();
   return `${novas} árvores novas importadas de ${d.equipe || 'outro aparelho'}.` + (dups.length ? ` Atenção: plaquetas repetidas ${dups.join(', ')}.` : '');
 }
@@ -653,7 +654,9 @@ async function iniciar() {
 async function aposLogin(sessao) {
   S.usuario = sessao; S.sessao.equipe = sessao.nome; await DB.salvarConfig('sessao', S.sessao);
   mostrarUsuarioNoTopo();
-  mostrarAba(S.mapa ? 'mapa' : 'coleta');
+  await exCarregar(); exAvisoRede();
+  // na exploração, quem tem função de exploração abre direto na aba dela
+  mostrarAba(sessao.funcao ? 'exploracao' : S.mapa ? 'mapa' : 'coleta');
 }
 
 if (typeof window !== 'undefined') window.addEventListener('DOMContentLoaded', iniciar);
