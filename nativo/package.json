@@ -1,7 +1,7 @@
 {
   "name": "florest-inventario",
-  "productName": "Florest Inventário",
-  "version": "1.0.7",
+  "productName": "Florest Inventario",
+  "version": "1.0.8",
   "description": "Florest · Inventário Florestal 100%",
   "author": "Florest",
   "main": "electron/main.js",
@@ -25,7 +25,7 @@
   },
   "build": {
     "appId": "br.com.florest.inventario",
-    "productName": "Florest Inventário",
+    "productName": "Florest Inventario",
     "directories": {
       "output": "dist",
       "buildResources": "build"
@@ -75,7 +75,8 @@
       "category": "public.app-category.productivity",
       "identity": null,
       "hardenedRuntime": false,
-      "gatekeeperAssess": false
+      "gatekeeperAssess": false,
+      "executableName": "Florest Inventario"
     },
     "afterPack": "./assinar-mac.js"
   }
