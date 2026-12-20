@@ -66,6 +66,7 @@ function poaTexto(k, ctx) { return String(poaValor(k)).replace(/\{(\w+)\}/g, (_,
 async function piCarregar() {
   if (PI_.carregado) return;
   PI_.carregado = true;
+  PI_.plan = window.florestDesktop ? await DB.obterConfig('planejamento') : null;
   const imp = await DB.obterConfig('posInventarioImportado');
   if (imp) { PI_.importado = imp; PI_.fonte = 'csv'; }
 }
@@ -123,11 +124,48 @@ function piProcessar() {
   const R = POS.processar(lista, piArea(n), piAreasUt(n), piParams());
   R.lista = lista; R.upa = n; R.infra = piInfra(n);
   if (R.infra.pct != null) R.verificacoes.push({ nivel: R.infra.ok ? 'ok' : 'erro', regra: 'Infraestrutura', detalhe: `${POS.fmt(R.infra.totalHa, 4)} ha = ${POS.fmt(R.infra.pct, 2)}% da UPA (máximo ${R.p.infraMaxPct}%).`, norma: 'TR 02 SUGF' });
+  R.verificacoes.push(...piVerificarGeo(lista));
   const pend = lista.filter(a => a.pendente).length;
   if (pend) R.verificacoes.unshift({ nivel: 'erro', regra: 'Espécies a confirmar', detalhe: `${pend} árvore(s) com espécie a confirmar (aba Identificar).`, norma: 'TR 02' });
   if (!R.infra.linhas.some(l => l.areaHa > 0)) R.verificacoes.push({ nivel: 'alerta', regra: 'Infraestrutura', detalhe: 'Informe as estradas e esplanadas (ou importe do Planejamento) para calcular o % da UPA.', norma: 'TR 02 SUGF' });
   PI_.resultado = R;
   return R;
+}
+
+// Camadas para conferência espacial: pacote do mapa (aba Mapa) ou Planejamento (computador).
+function piCamadas() {
+  const m = S.mapa, d = PI_.plan;
+  const de = (id) => m?.camadas?.find(c => c.id === id)?.feicoes;
+  const c = { zona: m?.zona || d?.car?.zona, upa: de('upa'), app: de('app'), esplanadas: de('esplanadas') };
+  if (d?.car) {
+    if (!c.app) c.app = d.car.camadas?.app?.feicoes;
+    if (!c.esplanadas) c.esplanadas = d.logistica?.esplanadas;
+    if (!c.upa && d.upaFonte === 'importada') c.upa = d.upaFeicoes;
+    if (!m) c.zona = d.car.zona;
+  }
+  return c;
+}
+function piDentro(p, feicoes) {
+  for (const f of feicoes || []) {
+    // Regra par-ímpar: serve para polígono com várias partes (shape multiparte) e para furos.
+    if ((f.partes || []).filter(r => GEO.dentro(p, r)).length % 2 === 1) return true;
+  }
+  return false;
+}
+// Pendências espaciais que a SEMA já apontou: árvore em APP (NP 165782, item 3), fora da UPA/área vegetada,
+// porta-sementes e remanescentes dentro das esplanadas (NP 165771, item 5).
+function piVerificarGeo(lista) {
+  const c = piCamadas(), v = [];
+  if (!c.zona || !(c.upa || c.app || c.esplanadas)) return [{ nivel: 'alerta', regra: 'Conferência no mapa', detalhe: 'Carregue o mapa do projeto (aba Projeto) ou faça o Planejamento para conferir árvores em APP, fora da UPA e dentro das esplanadas.', norma: 'NP 165771 e 165782' }];
+  const pts = lista.filter(a => a.lat != null && a.lon != null).map(a => { const u = CALC.geoParaUtm(a.lat, a.lon, +c.zona); return { a, p: [u.E, u.N] }; });
+  const ex = l => l.slice(0, 8).map(x => x.a.plaqueta).join(', ');
+  if (c.upa) { const fora = pts.filter(x => !piDentro(x.p, c.upa));
+    v.push({ nivel: fora.length ? 'erro' : 'ok', regra: 'Árvores fora da UPA', detalhe: fora.length ? `${fora.length} árvore(s) fora do polígono da UPA (ex.: nº ${ex(fora)}).` : 'Todas as árvores dentro da UPA.', norma: 'NP 165771/165782 (indivíduos fora da área)' }); }
+  if (c.app) { const emApp = pts.filter(x => piDentro(x.p, c.app)), corte = emApp.filter(x => x.a.categoria === 'Corte');
+    v.push({ nivel: corte.length ? 'erro' : emApp.length ? 'alerta' : 'ok', regra: 'Árvores em APP', detalhe: emApp.length ? `${emApp.length} árvore(s) em APP${corte.length ? `, ${corte.length} de corte` : ''} (ex.: nº ${ex(corte.length ? corte : emApp)}). Corte em APP é proibido; as demais precisam de esclarecimento.` : 'Nenhuma árvore em APP.', norma: 'Lei 12.651/2012; NP 165782, item 3' }); }
+  if (c.esplanadas) { const prot = pts.filter(x => x.a.categoria !== 'Corte' && x.a.categoria !== 'Toco' && piDentro(x.p, c.esplanadas));
+    v.push({ nivel: prot.length ? 'erro' : 'ok', regra: 'Esplanadas', detalhe: prot.length ? `${prot.length} porta-semente/remanescente/proibida dentro de esplanadas (ex.: nº ${ex(prot)}). Mude a esplanada de lugar.` : 'Nenhuma árvore protegida dentro das esplanadas.', norma: 'NP 165771, item 5' }); }
+  return v;
 }
 
 // Traz estradas e esplanadas do Planejamento (programa de computador), se houver.
@@ -202,17 +240,33 @@ async function telaPosInventario() {
     ${window.florestDesktop ? '<button id="pi-plan">Trazer estradas e esplanadas do Planejamento</button>' : ''}
     ${POA_CAMPOS.map(([titulo, campos]) => `<details><summary>${esc(titulo)}</summary>${campos.map(campoPoa).join('')}</details>`).join('')}
 
-    <h3>5. Documentos e pacote para o SIMLAM</h3>
-    <button class="grande" id="pi-pacote"><b>⬇ Pacote completo para o protocolo (.zip numerado)</b></button>
-    <button class="grande" id="pi-form2">02. Formulário II: Roteiro do POA (.docx)</button>
-    <button class="grande" id="pi-residuo">03. Anexo: quantificação de resíduos florestais (.docx)</button>
-    <button class="grande" id="pi-quadros">04. Quadros de A a H (.docx)</button>
-    <button class="grande" id="pi-quadrosx">04. Quadros de A a H (.xlsx)</button>
-    <button class="grande" id="pi-toras">05. Quadros de volume de toras por UT (.docx)</button>
+    <h3>5. Exportar para o protocolo</h3>
+    <p class="dica">As pastas seguem o modelo das fazendas Vale do Verde XX e XXII: <b>E-SAC</b> (1ª fase), <b>PROTOCOLO</b> numerado, <b>SIMLAM</b>, <b>MAPA DIGITAL</b> e <b>INFRAESTRUTURA</b> (2ª fase). O que o app gera já vem com o número; o que vem de fora fica marcado como FALTA.</p>
+    <button class="grande" id="pi-fase2"><b>⬇ 2ª fase: POA / AUTEX (.zip)</b></button>
+    <button class="grande" id="pi-fase1"><b>⬇ 1ª fase: Licença Florestal / E-SAC (.zip)</b></button>
+    <details><summary>Documentos avulsos</summary>
+    <button class="grande" id="pi-form2">Formulário II: roteiro do POA (Anexo III) (.docx)</button>
+    <button class="grande" id="pi-quadros">Quadros de A a H (.docx)</button>
+    <button class="grande" id="pi-quadrosx">Quadros de A a H (.xlsx)</button>
+    <button class="grande" id="pi-toras">Quadros de volume de toras por UT (.docx)</button>
+    <button class="grande" id="pi-residuo">Anexo II: resíduo florestal (.docx)</button>
+    <button class="grande" id="pi-eventos">Declaração de eventos naturais e exploração incidente na UPA (.docx)</button>
+    <button class="grande" id="pi-oficio1">Ofício da 1ª fase: partes e relação jurídica (.docx)</button>
     <button class="grande" id="pi-csvout">SIMLAM: ArquivoInventario.csv (importador)</button>
+    </details>
 
-    <h3>Checklist do protocolo</h3>
-    ${htmlChecklist()}` : ''}`;
+    <h3>6. Resposta a notificação de pendências (NP)</h3>
+    <p class="dica">Cole os itens da notificação (um por linha). O app gera o ofício de resposta e a pasta PENDENCIA/PROTOCOLO com os documentos refeitos. Nos itens que ele consegue conferir (porta-sementes, DAP, altura, quadro de espécies comerciais…), a resposta já vem sugerida.</p>
+    <div class="linha3"><label>NP nº<input data-np="numero" value="${esc(P.posPendencia?.numero || '')}"></label>
+      <label>Processo nº<input data-np="processo" value="${esc(P.posPendencia?.processo || '')}"></label>
+      <label>Fase<select data-np="fase"><option value="2" ${P.posPendencia?.fase !== '1' ? 'selected' : ''}>2ª fase (POA)</option><option value="1" ${P.posPendencia?.fase === '1' ? 'selected' : ''}>1ª fase (LF)</option></select></label></div>
+    <label>Itens da notificação<textarea data-np="itens" rows="6" placeholder="1. Solicita-se...">${esc(P.posPendencia?.itens || '')}</textarea></label>
+    <button class="grande" id="pi-pend"><b>⬇ Resposta à pendência (.zip com ofício e documentos)</b></button>
+
+    <h3>Checklist da 2ª fase</h3>
+    ${htmlChecklist(2, R)}
+    <h3>Checklist da 1ª fase</h3>
+    ${htmlChecklist(1, R)}` : ''}`;
 
   el.querySelectorAll('[data-fonte]').forEach(b => b.onclick = () => { PI_.fonte = b.dataset.fonte; telaPosInventario(); });
   if ($('#pi-csv')) $('#pi-csv').onchange = async e => {
@@ -244,44 +298,22 @@ async function telaPosInventario() {
   el.querySelectorAll('[data-chk]').forEach(i => i.onchange = async () => { P.posChecklist = { ...(P.posChecklist || {}), [i.dataset.chk]: i.checked }; await salvarProjeto(); });
   if ($('#pi-plan')) $('#pi-plan').onclick = piImportarPlanejamento;
   const nome = b => `${b}_UPA${PI_.upa}_${(P.imovel || 'projeto').replace(/[^\w-]+/g, '_')}`;
-  $('#pi-form2').onclick = () => baixar(nome('02_FORMULARIO_II_POA') + '.docx', docFormularioII(R), 'application/octet-stream');
-  $('#pi-residuo').onclick = () => baixar(nome('03_ANEXO_RESIDUOS') + '.docx', docResiduos(R), 'application/octet-stream');
-  $('#pi-quadros').onclick = () => baixar(nome('04_QUADROS_A_H') + '.docx', docQuadros(R), 'application/octet-stream');
-  $('#pi-quadrosx').onclick = () => baixar(nome('04_QUADROS_A_H') + '.xlsx', xlsxQuadros(R));
-  $('#pi-toras').onclick = () => baixar(nome('05_QUADRO_TORAS_UT') + '.docx', docToras(R), 'application/octet-stream');
+  $('#pi-form2').onclick = () => baixar(nome('ANEXO_III_FORMULARIO_II_POA') + '.docx', docFormularioII(R), 'application/octet-stream');
+  $('#pi-residuo').onclick = () => baixar(nome('ANEXO_II_RESIDUO_FLORESTAL') + '.docx', docResiduos(R), 'application/octet-stream');
+  $('#pi-quadros').onclick = () => baixar(nome('QUADROS_DE_A_A_H') + '.docx', docQuadros(R), 'application/octet-stream');
+  $('#pi-quadrosx').onclick = () => baixar(nome('QUADROS_DE_A_A_H') + '.xlsx', xlsxQuadros(R));
+  $('#pi-toras').onclick = () => baixar(nome('QUADROS_VOLUME_TORAS_UT') + '.docx', docToras(R), 'application/octet-stream');
+  $('#pi-eventos').onclick = () => baixar(nome('DECLARACAO_EVENTOS_NATURAIS') + '.docx', docDeclaracaoEventos(R), 'application/octet-stream');
+  $('#pi-oficio1').onclick = () => baixar(nome('OFICIO_FASE1') + '.docx', docOficioFase1(R), 'application/octet-stream');
   $('#pi-csvout').onclick = () => baixar('ArquivoInventario.csv', csvSimlam(R.lista));
-  $('#pi-pacote').onclick = async () => {
-    try { const b = await pacoteProtocolo(R); baixar(nome('PROTOCOLO_POA') + '.zip', b, 'application/zip'); avisar('Pacote gerado. Confira, converta para PDF, assine e protocole.'); }
+  const gerar = async (fn, base) => {
+    try { const b = await fn(R); baixar(nome(base) + '.zip', b, 'application/zip'); avisar('Pacote gerado. Revise os .docx, salve em PDF, assine e protocole.'); }
     catch (err) { console.error(err); avisar('Erro ao gerar o pacote: ' + err.message, 'erro'); }
   };
-}
-
-// ---------- checklist (TR 01 e TR 02, Fase 02) ----------
-// Itens que o app gera ficam marcados como "gerado"; os demais a RT marca quando tiver o documento.
-const CHECKLIST_POA = [
-  ['01', 'Requerimento padrão (emitir no SIMLAM), assinado', 'TR 02', false],
-  ['02', 'Formulário II: roteiro do POA', 'TR 02', true],
-  ['03', 'Anexo de resíduos florestais (até 0,5 st por m³ de tora)', 'TR 02 / TR 08', true],
-  ['04', 'Quadros de A a H do inventário 100%', 'TR 02, Formulário II', true],
-  ['05', 'Quadros de volume de toras por UT', 'TR 02', true],
-  ['06', 'ART da elaboração e execução do POA', 'TR 01', false],
-  ['07', 'Contrato de arrendamento/comodato (firma reconhecida, 2 testemunhas, validade > 2 anos), se o detentor não for o proprietário', 'TR 02', false],
-  ['08', 'Documentos pessoais do detentor e CTF/APP do IBAMA válido', 'TR 01', false],
-  ['09', 'Cadastro Técnico Estadual e CTF/AIDA da RT', 'TR 01', false],
-  ['10', 'Mapa temático / mapa exploratório da UPA (árvores, estradas, esplanadas, APP, parcelas)', 'TR 02', false],
-  ['11', 'Carta-imagem', 'TR 02', false],
-  ['12', 'Mapa de infraestrutura (estradas, esplanadas, faixas)', 'TR 02', false],
-  ['13', 'Mapas do inventário (total e por UT)', 'TR 02', false],
-  ['14', 'Relatório das parcelas permanentes e croqui', 'TR 02', false],
-  ['15', 'Dinâmica de desmate (se houver fogo, exploração seletiva ou eventual)', 'TR 02', false],
-  ['SIMLAM', 'ArquivoInventario.csv importado no SIMLAM e Inventario_Processado conferido', 'SIMLAM', true],
-  ['SHAPE', 'Shapefile INVENTARIO em SIRGAS 2000 (projeto digital)', 'SIMLAM', true],
-  ['ASS', 'Todos os PDFs assinados digitalmente pela RT (.p7s)', 'e-SAC', false],
-];
-function htmlChecklist() {
-  const c = S.projeto.posChecklist || {};
-  return `<table class="lista"><tbody>${CHECKLIST_POA.map(([n, txt, norma, gerado]) => `<tr><td>${n}</td><td>${esc(txt)} <small>(${esc(norma)})</small></td>
-    <td>${gerado ? '<span class="bom">gerado</span>' : `<label class="confirma" style="margin:0"><input type="checkbox" data-chk="${n}" ${c[n] ? 'checked' : ''}>tenho</label>`}</td></tr>`).join('')}</tbody></table>`;
+  $('#pi-fase2').onclick = () => gerar(pacoteFase2, '2a_FASE_POA');
+  $('#pi-fase1').onclick = () => gerar(pacoteFase1, '1a_FASE_LF');
+  $('#pi-pend').onclick = () => gerar(pacotePendencia, 'PENDENCIA_NP' + (P.posPendencia?.numero || '').replace(/\D+/g, ''));
+  el.querySelectorAll('[data-np]').forEach(i => i.onchange = async () => { P.posPendencia = { ...(P.posPendencia || {}), [i.dataset.np]: i.value }; await salvarProjeto(); });
 }
 
 // ---------- documentos ----------
@@ -396,6 +428,8 @@ function docQuadros(R) {
     { h: 'g) Número de indivíduos por categoria', nivel: 2 },
     { tabela: [['Espécie', ...q.catsTodas, 'Total Geral'], ...q.individuos, q.individuosTotal], largura: larg(q.catsTodas.length + 2), negritoUltima: true },
   );
+  B.push({ p: 'Número de indivíduos das espécies de interesse comercial (com árvores de corte) por categoria', negrito: true },
+    { tabela: [['Espécie', 'Corte', 'Porta Sementes', 'Remanescente', 'Total'], ...q.comerciais, ['Total Geral', ...[1, 2, 3, 4].map(i => q.comerciais.reduce((s, l) => s + l[i], 0))]], largura: larg(5), negritoUltima: true });
   if (q.porUt.length > 1) B.push({ p: 'Número de indivíduos por UT', negrito: true },
     { tabela: [['UT', ...q.catsTodas, 'Total'], ...q.porUt.map(u => [String(u.ut), ...q.catsTodas.map(c => u.cat[c].n), q.catsTodas.reduce((s, c) => s + u.cat[c].n, 0)])], largura: larg(q.catsTodas.length + 2) });
   B.push(
@@ -436,6 +470,7 @@ function xlsxQuadros(R) {
     { nome: 'e AREA BASAL', linhas: num_(linhasQuadro(cabCat, q.abasal, q.abasalTotal)) },
     { nome: 'f AREA BASAL HA', linhas: a > 0 ? num_(linhasQuadro(cabCat, q.abasal, q.abasalTotal, a)) : [['Informe a área da UPA']] },
     { nome: 'g INDIVIDUOS', linhas: [['Espécie', ...q.catsTodas, 'Total Geral'], ...q.individuos, q.individuosTotal] },
+    { nome: 'g COMERCIAIS', linhas: [['Espécie', 'Corte', 'Porta Sementes', 'Remanescente', 'Total'], ...q.comerciais] },
     { nome: 'h CLASSES DAP', linhas: [['Espécie', ...q.classes, 'Total Geral'], ...q.classesCorte, q.classesTotal] },
     { nome: 'POR UT', linhas: num_([['UT', 'Área (ha)', ...q.catsTodas.flatMap(c => [`${c} N`, `${c} VSC`, `${c} AB`])], ...q.porUt.map(u => [u.ut, u.area || '', ...q.catsTodas.flatMap(c => [u.cat[c].n, n4(u.cat[c].vsc), n4(u.cat[c].ab)])])]) },
     { nome: 'TORAS POR UT', linhas: num_([['UT', 'Nome científico', 'Nome popular', 'Nº árvores', 'VSC (m³)'], ...q.toras.flatMap(u => u.linhas.map(l => [u.ut, l.cientifico, l.nome, l.n, n4(l.vsc)]))]) },
@@ -464,49 +499,4 @@ function shapeSimlam(lista) {
   if (!pontos.length) return null;
   const s = shapefilePontos(pontos, campos, prjSirgasUtm(z));
   return [{ nome: 'INVENTARIO.shp', dados: s.shp }, { nome: 'INVENTARIO.shx', dados: s.shx }, { nome: 'INVENTARIO.dbf', dados: s.dbf }, { nome: 'INVENTARIO.prj', dados: s.prj }, { nome: 'INVENTARIO.cpg', dados: s.cpg }];
-}
-
-function leiaMePacote(R) {
-  const c = S.projeto.posChecklist || {};
-  const bloq = R.verificacoes.filter(v => v.nivel !== 'ok');
-  return [`PACOTE PARA O PROTOCOLO DO POA · ${poaValor('imovel') || S.projeto.imovel || ''} · UPA ${R.upa}`,
-    `Gerado pelo Florest Inventário em ${new Date().toLocaleString('pt-BR')}.`, '',
-    'O app monta os arquivos; a RT confere, converte os .docx em PDF, assina digitalmente (.p7s) e protocola no SIMLAM/e-SAC.', '',
-    'COMO USAR',
-    '1. Importe SIMLAM/ArquivoInventario.csv no SIMLAM (projeto digital) e baixe o Inventario_Processado.',
-    '2. Confira os totais do Inventario_Processado com 04_QUADROS_A_H.xlsx (aba RESUMO). Devem bater.',
-    '3. Revise os .docx: os trechos em amarelo são o que o app não sabe (PREENCHER).',
-    '4. Salve cada documento em PDF com o número na frente (01., 02., …), como nos protocolos anteriores, e assine.',
-    '5. Junte os documentos que o app não gera (lista abaixo).', '',
-    'CHECKLIST', ...CHECKLIST_POA.map(([n, t, norma, g]) => `[${g ? 'gerado' : c[n] ? 'tenho' : 'FALTA'}] ${n}. ${t} (${norma})`), '',
-    'CONFERÊNCIA DO INVENTÁRIO', ...(bloq.length ? bloq.map(v => `${v.nivel === 'erro' ? 'PENDÊNCIA' : 'ATENÇÃO'}: ${v.regra}: ${v.detalhe} (${v.norma})`) : ['Nenhuma pendência.']), ''].join('\r\n');
-}
-
-async function pacoteProtocolo(R) {
-  const bytes = async b => new Uint8Array(await b.arrayBuffer());
-  const P = S.projeto, arqs = [];
-  const add = async (nome, dados) => arqs.push({ nome, dados: dados instanceof Blob ? await bytes(dados) : dados });
-  await add('00_LEIA-ME_CHECKLIST.txt', '\uFEFF' + leiaMePacote(R));
-  await add('WORD/02. FORMULARIO II - ROTEIRO DO POA.docx', docFormularioII(R));
-  await add('WORD/03. ANEXO - RESIDUO FLORESTAL.docx', docResiduos(R));
-  await add('WORD/04. QUADROS DE A A H.docx', docQuadros(R));
-  await add('WORD/05. QUADROS DE VOLUME DE TORAS POR UT.docx', docToras(R));
-  await add('SIMLAM/ArquivoInventario.csv', csvSimlam(R.lista));
-  await add('SIMLAM/04. QUADROS DE A A H.xlsx', xlsxQuadros(R));
-  const shp = shapeSimlam(R.lista);
-  if (shp) await add('MAPA DIGITAL/ArquivoInventarioFlorestalInventario.zip', await bytes(zipar(shp)));
-  if (PI_.fonte === 'app') {
-    if (S.parcelas.length && typeof exportarParcelasSimlam === 'function') { const b = exportarParcelasSimlam(true); if (b) await add('SIMLAM/PARCELA PERMANENTE.xlsx', b); }
-    const d = exportarDiagnostico(true); if (d) await add('SIMLAM/DIAGNOSTICO FLORESTAL.xlsx', d);
-    const p = exportarPrimitiva(true); if (p) await add('SIMLAM/PLANILHA_PRIMITIVA.xlsx', p);
-  }
-  const plan = window.florestDesktop ? await DB.obterConfig('planejamento') : null;
-  if (plan?.logistica && typeof PLAN !== 'undefined' && plan.car?.zona) {
-    try {
-      const z = GEO.gravarZip(PLAN.arquivosLogistica(plan.logistica, plan.existentes, plan.car.zona));
-      await add('INFRAESTRUTURA/INFRAESTRUTURA.zip', z instanceof Blob ? z : new Uint8Array(z));
-    } catch (e) { console.warn('infraestrutura não incluída', e); }
-  }
-  for (const [n] of CHECKLIST_POA.filter(x => !x[3] && /^\d+$/.test(x[0]))) await add(`PROTOCOLO/${n}._colocar_aqui.txt`, CHECKLIST_POA.find(x => x[0] === n)[1]);
-  return zipar(arqs);
 }

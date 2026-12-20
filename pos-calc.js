@@ -10,6 +10,8 @@
 // - IN SEMA 06/2023 e TR 08 SUGF: resíduo sem vistoria até 0,5 st por m³ de tora autorizada.
 // - TR 09 SUGF: remanescentes medidas a partir do DMM, pelo menos 15 cm abaixo do DMC.
 const POS = (() => {
+  // Espécies cuja ocorrência a CRF já pediu para comprovar (NP 165771 e 165782).
+  const OCORRENCIA_QUESTIONADA = ['Cordia trichotoma', 'Nectandra lanceolata', 'Vantanea paniculata'];
   const ORDEM = ['Corte', 'Porta Sementes', 'Remanescente', 'Proibida de corte', 'Toco'];
   // Categorias que entram nos quadros de volume e área basal (o toco não tem volume em pé).
   const COM_VOLUME = ['Corte', 'Porta Sementes', 'Remanescente', 'Proibida de corte'];
@@ -25,6 +27,9 @@ const POS = (() => {
     abundMinPor100ha: 3,  // CONAMA 406, art. 4º, III
     dmcPadrao: 50,        // cm (CONAMA 406, art. 6º)
     dmmMenos: 15,         // DMM pelo menos 15 cm abaixo do DMC (TR 09)
+    dapMinInventario: 25, // cm: DAP abaixo disso no IF 100% gera pedido de esclarecimento (NP: 3,82 a 8,9 cm)
+    psDapMin: 50,         // cm: porta-semente com DAP >= 50 cm (Decreto Estadual 1.313/2022, art. 37, II; cobrado nas NP 165771 e 165782)
+    alturaMin: 4,         // m: altura comercial abaixo disso gera pedido de esclarecimento (NP 165782: árvores com 1 m)
     classe: 10,           // cm, classes de diâmetro (TR 02, item h)
   });
 
@@ -98,6 +103,8 @@ const POS = (() => {
       abasalTotal: ['Total Geral', ...catsVol.map(c => g(c).ab), abTotal],
       individuos: especies.map(e => [e.nome, ...cats.map(c => e.cat[c]?.n || 0), cats.reduce((s, c) => s + (e.cat[c]?.n || 0), 0)]),
       individuosTotal: ['Total Geral', ...cats.map(c => g(c).n), arv.length],
+      // só espécies de interesse comercial (com indivíduos de corte), categorias corte, PS e remanescente (NP 165771/165782)
+      comerciais: especies.filter(e => e.cat.Corte).map(e => [e.nome, e.cat.Corte?.n || 0, e.cat['Porta Sementes']?.n || 0, e.cat.Remanescente?.n || 0, (e.cat.Corte?.n || 0) + (e.cat['Porta Sementes']?.n || 0) + (e.cat.Remanescente?.n || 0)]),
       porUt: uts.map(u => ({ ut: u, area: +areasUt[u] || null, cat: Object.fromEntries(cats.map(c => [c, porUt[u][c] || vazio()])) })),
       classesCorte: especies.filter(e => e.cat.Corte).map(e => [e.nome, ...classes.map(c => e.classes[c] || ''), e.cat.Corte.n]),
       classesTotal: ['Total Geral', ...classes.map(c => especies.reduce((s, e) => s + (e.classes[c] || 0), 0)), g('Corte').n],
@@ -155,12 +162,28 @@ const POS = (() => {
       add(rara.length ? 'erro' : 'ok', 'Espécies raras com corte', rara.length ? `Espécies com até ${p.abundMinPor100ha} árv./100 ha acima do DMC e marcadas para corte: ${rara.slice(0, 12).join('; ')}.` : `Nenhuma espécie de corte com abundância de até ${p.abundMinPor100ha} árv./100 ha.`, 'CONAMA 406/2009, art. 4º, III');
     }
 
-    // DMM
+    // porta-sementes com DAP abaixo de 50 cm (Decreto 1.313/2022, art. 37, II)
+    const psFino = arv.filter(a => a.categoria === 'Porta Sementes' && a.dap > 0 && a.dap < p.psDapMin);
+    add(psFino.length ? 'erro' : 'ok', 'DAP dos porta-sementes', psFino.length ? `${psFino.length} porta-semente(s) com DAP abaixo de ${p.psDapMin} cm (ex.: plaqueta ${lista(psFino)}).` : `Todos os porta-sementes com DAP de ${p.psDapMin} cm ou mais.`, 'Decreto Estadual 1.313/2022, art. 37, II');
+
+    // DAP muito baixo no IF 100% (a SEMA pediu esclarecimento de DAP de 3,82, 4,45 e 8,9 cm)
+    const finas = arv.filter(a => a.categoria !== 'Toco' && a.dap > 0 && a.dap < p.dapMinInventario);
+    add(finas.length ? 'erro' : 'ok', 'DAP muito baixo', finas.length ? `${finas.length} árvore(s) com DAP abaixo de ${p.dapMinInventario} cm, ex.: ${finas.slice(0, 8).map(a => `nº ${a.plaqueta} (${fmt(a.dap, 2)} cm)`).join(', ')}. Corrija ou justifique.` : `Nenhuma árvore com DAP abaixo de ${p.dapMinInventario} cm.`, 'NP 165771 e 165782');
     const rem = arv.filter(a => a.categoria === 'Remanescente' && a.dap > 0);
-    if (rem.length) {
-      const menor = Math.min(...rem.map(a => a.dap)), lim = p.dmcPadrao - p.dmmMenos;
-      add(menor > lim ? 'alerta' : 'ok', 'DMM das remanescentes', `Menor DAP de remanescente medido: ${fmt(menor, 1)} cm. As remanescentes devem ser medidas a partir de ${fmt(lim, 0)} cm (DMC ${p.dmcPadrao} − ${p.dmmMenos} cm).`, 'TR 09 SUGF (vistoria prévia)');
-    }
+    if (rem.length) { const menor = Math.min(...rem.map(a => a.dap)), lim = p.dmcPadrao - p.dmmMenos;
+      if (menor > lim) add('alerta', 'DMM das remanescentes', `Menor DAP de remanescente medido: ${fmt(menor, 1)} cm. As remanescentes devem ser medidas a partir de ${fmt(lim, 0)} cm (DMC − ${p.dmmMenos} cm).`, 'TR 09 SUGF'); }
+
+    // altura muito baixa
+    const baixas = arv.filter(a => a.categoria !== 'Toco' && a.altura != null && a.altura < p.alturaMin);
+    add(baixas.length ? 'erro' : 'ok', 'Altura', baixas.length ? `${baixas.length} árvore(s) com altura abaixo de ${p.alturaMin} m, ex.: ${baixas.slice(0, 8).map(a => `nº ${a.plaqueta} (${fmt(a.altura, 1)} m)`).join(', ')}. Corrija ou justifique.` : `Nenhuma árvore com altura abaixo de ${p.alturaMin} m.`, 'NP 165782 (altura de 1 m)');
+
+    // espécies cuja ocorrência a SEMA já questionou (REFLORA/Plantminer: fora do domínio Floresta ou de MT)
+    const quest = [...new Set(arv.filter(a => OCORRENCIA_QUESTIONADA.some(n => String(a.cientifico || '').toLowerCase().startsWith(n.toLowerCase()))).map(a => a.cientifico))];
+    if (quest.length) add('alerta', 'Ocorrência das espécies', `A SEMA já questionou a ocorrência em floresta de MT de: ${quest.join('; ')}. Confira no REFLORA ou junte manifestação técnica.`, 'NP 165771 e 165782 (REFLORA / Plantminer)');
+
+    // UT sem árvores de corte
+    const utSemCorte = q.porUt.filter(u => !(u.cat.Corte?.n)).map(u => u.ut);
+    if (utSemCorte.length) add('alerta', 'UT sem corte', `UT ${utSemCorte.join(', ')} sem árvores de corte. Justifique a inclusão na UPA.`, 'NP 165771, item 8');
 
     // nome científico
     const incompl = [...new Set(arv.filter(a => cientificoIncompleto(a.cientifico)).map(a => a.nome || a.codEsp))];
@@ -208,9 +231,10 @@ const POS = (() => {
     return m[1] ? -v : v;
   }
 
+  const lista = l => l.slice(0, 8).map(a => a.plaqueta).join(', ');
   const fmt = (v, casas = 2) => v == null || !isFinite(v) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
 
-  return { ORDEM, COM_VOLUME, PARAMS, processar, infraestrutura, lerArquivoInventario, gmsParaDec, cientificoIncompleto, fmt, soma };
+  return { OCORRENCIA_QUESTIONADA, ORDEM, COM_VOLUME, PARAMS, processar, infraestrutura, lerArquivoInventario, gmsParaDec, cientificoIncompleto, fmt, soma };
 })();
 
 if (typeof module !== 'undefined') module.exports = POS;
