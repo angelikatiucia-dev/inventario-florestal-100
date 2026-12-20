@@ -7,33 +7,59 @@ const CORES_CAT = { 'Corte': '#ff3b30', 'Remanescente': '#34c759', 'Porta Sement
 // ---------- faixas a partir das picadas do pacote ----------
 function numerarFaixas(pacote, opcoes) {
   const cam = pacote.camadas.find(c => c.id === 'faixas'); if (!cam) return [];
-  const segs = cam.feicoes.flatMap(f => f.partes).filter(p => p.length >= 2).map(p => ({ a: p[0], b: p[p.length - 1] }));
-  const azDe = s => ((Math.atan2(s.b[0] - s.a[0], s.b[1] - s.a[1]) * 180 / Math.PI) + 360) % 180;
-  const azs = segs.map(azDe).sort((x, y) => x - y);
-  const azMed = azs[Math.floor(azs.length / 2)];
+  const rad = Math.PI / 180, dot = (p, v) => p[0] * v[0] + p[1] * v[1];
   const dif = (x, y) => { const d = Math.abs(x - y) % 180; return Math.min(d, 180 - d); };
-  const az = azMed * Math.PI / 180, u = [Math.sin(az), Math.cos(az)], n = [Math.cos(az), -Math.sin(az)];
-  const dot = (p, v) => p[0] * v[0] + p[1] * v[1];
-  const validos = segs.filter(s => dif(azDe(s), azMed) < 20).map(s => {
-    const m = [(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2];
-    return { off: dot(m, n), al: [dot(s.a, u), dot(s.b, u)].sort((x, y) => x - y) };
-  }).sort((x, y) => x.off - y.off);
-  const faixas = []; // agrupa segmentos da mesma picada (offset a menos de 15 m)
-  for (const s of validos) {
-    const g = faixas[faixas.length - 1];
-    if (g && Math.abs(s.off - g.offs[g.offs.length - 1]) < 15) { g.offs.push(s.off); g.min = Math.min(g.min, s.al[0]); g.max = Math.max(g.max, s.al[1]); }
-    else faixas.push({ offs: [s.off], min: s.al[0], max: s.al[1] });
+  const segs = cam.feicoes.flatMap(f => f.partes).filter(p => p.length >= 2).map(p => {
+    const a = p[0], b = p[p.length - 1], az = ((Math.atan2(b[0] - a[0], b[1] - a[1]) / rad) + 360) % 180;
+    return { a, b, az, len: Math.hypot(b[0] - a[0], b[1] - a[1]) };
+  }).filter(s => s.len > 5);
+  // 1) junta segmentos da mesma picada (mesma direção, mesma linha, sem buraco grande)
+  const faixas = [];
+  for (const sg of segs.sort((x, y) => y.len - x.len)) {
+    const hit = faixas.find(f => {
+      if (dif(f.az, sg.az) > 4) return false;
+      const u = f.u, n = f.n, off = dot([(sg.a[0] + sg.b[0]) / 2, (sg.a[1] + sg.b[1]) / 2], n);
+      if (Math.abs(off - f.off) > 12) return false;
+      const al = [dot(sg.a, u), dot(sg.b, u)].sort((x, y) => x - y);
+      return al[0] < f.max + 400 && al[1] > f.min - 400;
+    });
+    if (hit) { const al = [dot(sg.a, hit.u), dot(sg.b, hit.u)]; hit.min = Math.min(hit.min, ...al); hit.max = Math.max(hit.max, ...al); }
+    else {
+      const az = sg.az * rad, u = [Math.sin(az), Math.cos(az)], n = [Math.cos(az), -Math.sin(az)];
+      const al = [dot(sg.a, u), dot(sg.b, u)];
+      faixas.push({ az: sg.az, u, n, off: dot([(sg.a[0] + sg.b[0]) / 2, (sg.a[1] + sg.b[1]) / 2], n), min: Math.min(...al), max: Math.max(...al) });
+    }
   }
-  if (opcoes.ordemInversa) faixas.reverse();
-  const inicioNoFim = !!opcoes.inicioInverso;
+  // 2) agrupa faixas vizinhas e paralelas em blocos
+  const pai = faixas.map((_, i) => i), raiz = i => pai[i] === i ? i : (pai[i] = raiz(pai[i]));
+  const ponto = (f, al) => [f.off * f.n[0] + al * f.u[0], f.off * f.n[1] + al * f.u[1]];
+  faixas.forEach((f, i) => faixas.forEach((g, j) => {
+    if (j <= i || dif(f.az, g.az) > 10) return;
+    const offG = dot(ponto(g, (g.min + g.max) / 2), f.n), alG = [dot(ponto(g, g.min), f.u), dot(ponto(g, g.max), f.u)].sort((x, y) => x - y);
+    if (Math.abs(offG - f.off) < 80 && alG[0] < f.max + 100 && alG[1] > f.min - 100) pai[raiz(j)] = raiz(i);
+  }));
+  const blocos = {};
+  faixas.forEach((f, i) => (blocos[raiz(i)] = blocos[raiz(i)] || []).push(f));
+  const centro = f => ponto(f, (f.min + f.max) / 2);
+  const lista = Object.values(blocos).map(b => ({ b, N: Math.max(...b.map(f => centro(f)[1])), E: Math.min(...b.map(f => centro(f)[0])) }))
+    .sort((x, y) => (y.N - x.N) || (x.E - y.E));
+  // 3) numera: faixas leste-oeste de norte para sul; norte-sul de oeste para leste
   const ut = pacote.camadas.find(c => c.id === 'ut'), upa = pacote.camadas.find(c => c.id === 'upa');
-  return faixas.map((g, i) => {
-    const off = g.offs.reduce((s, v) => s + v, 0) / g.offs.length;
-    const ponto = al => [off * n[0] + al * u[0], off * n[1] + al * u[1]];
-    const ini = ponto(inicioNoFim ? g.max : g.min), azimute = inicioNoFim ? (azMed + 180) % 360 : azMed;
-    return { upa: numeroDe(upa, ini, ['COD_UPA', 'UPA']) || 1, ut: numeroDe(ut, ini, ['COD_UT', 'UT', 'NUM_UT']) || 1, faixa: i + 1,
-      e0: +ini[0].toFixed(2), n0: +ini[1].toFixed(2), azimute: +azimute.toFixed(3), comprimento: Math.round(g.max - g.min) };
-  });
+  const saida = []; let num = 1;
+  for (const { b } of lista) {
+    const eo = b[0].az > 45 && b[0].az < 135;
+    b.sort((x, y) => eo ? centro(y)[1] - centro(x)[1] : centro(x)[0] - centro(y)[0]);
+    if (opcoes.ordemInversa) b.reverse();
+    for (const f of b) {
+      // X = 0 na ponta oeste (faixas leste-oeste) ou norte (faixas norte-sul); opção inverte
+      let ini = ponto(f, f.min), az = f.az, fim = ponto(f, f.max);
+      const trocar = eo ? ini[0] > fim[0] : ini[1] < fim[1];
+      if (trocar !== !!opcoes.inicioInverso) { [ini, fim] = [fim, ini]; az = (az + 180) % 360; }
+      saida.push({ upa: numeroDe(upa, centro(f), ['COD_UPA', 'UPA']) || 1, ut: numeroDe(ut, centro(f), ['COD_UT', 'UT', 'NUM_UT']) || 1, faixa: num++,
+        e0: +ini[0].toFixed(2), n0: +ini[1].toFixed(2), azimute: +az.toFixed(3), comprimento: Math.round(f.max - f.min) });
+    }
+  }
+  return saida;
 }
 
 function dentro(p, anel) {
@@ -162,12 +188,14 @@ function desenhar() {
   // faixas numeradas do projeto (ou as linhas cruas do pacote)
   if (!S.camadasOcultas?.faixas) {
     g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 1; g.fillStyle = '#fff'; g.font = 'bold 12px system-ui';
-    if (S.projeto.faixas.length) S.projeto.faixas.forEach(f => {
+    g.strokeStyle = 'rgba(255,255,255,.45)';
+    m?.camadas.find(c => c.id === 'faixas')?.feicoes.forEach(f => f.partes.forEach(p => { caminho(p); g.stroke(); }));
+    g.strokeStyle = 'rgba(255,255,255,.9)';
+    S.projeto.faixas.forEach(f => {
       const az = f.azimute * Math.PI / 180, b = [f.e0 + f.comprimento * Math.sin(az), f.n0 + f.comprimento * Math.cos(az)];
       caminho([[f.e0, f.n0], b]); g.stroke();
       if (v.mpp < 6) { g.fillText(f.faixa, tx(f.e0) - 4, ty(f.n0) - 4); }
     });
-    else m?.camadas.find(c => c.id === 'faixas')?.feicoes.forEach(f => f.partes.forEach(p => { caminho(p); g.stroke(); }));
   }
   // árvores coletadas
   if (!S.camadasOcultas?.arvores) for (const a of S.arvores) {
@@ -279,7 +307,7 @@ async function importarPacoteMapa(e) {
     S.mapa = p; await DB.salvarConfig('mapa', p); MAPA.vista = null;
     if (p.zona) S.projeto.zonaUtm = p.zona;
     if (!S.projeto.imovel) S.projeto.imovel = p.nome;
-    if (!S.projeto.faixas.length) { S.projeto.faixas = numerarFaixas(p, {}); }
+    S.projeto.faixas = numerarFaixas(p, {});   // cada mapa novo gera as faixas dele
     await salvarProjeto();
     avisar(`Mapa carregado: ${p.nome}. ${S.projeto.faixas.length} faixas.`); mostrarAba('mapa');
   } catch (err) { avisar(err.message, 'erro'); }

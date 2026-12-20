@@ -168,6 +168,10 @@ function telaColeta() {
     <div class="gps" id="c-gps"></div>
     <label>Finalidade<select id="c-fin">${FINALIDADES.map(f => `<option ${a && a.finalidade === f ? 'selected' : ''}>${f}</option>`).join('')}</select></label>
     <label>Observação<input id="c-obs" value="${a ? esc(a.obs) : ''}"></label>
+    <div class="rotulo">Fotos da árvore</div>
+    <div class="linha2"><select id="c-tipofoto">${TIPOS_FOTO.map(t => `<option>${t}</option>`).join('')}</select>
+      <label class="botao-foto">📷 Tirar foto<input id="c-foto" type="file" accept="image/*" capture="environment" hidden></label></div>
+    <div class="fotos">${(a?.fotos || []).map((f, i) => `<figure><img src="${f.img}"><figcaption>${esc(f.tipo)} <button class="link perigo" data-delfotoc="${i}">x</button></figcaption></figure>`).join('')}</div>
     <div id="c-resultado" class="resultado"></div>
     <label class="confirma" id="c-confirma" hidden><input type="checkbox" id="c-ok"> Conferi os alertas e quero salvar assim</label>
     <button class="principal" id="c-salvar">${a ? 'Salvar alterações' : 'Salvar árvore'}</button>`;
@@ -181,6 +185,9 @@ function telaColeta() {
   });
   document.querySelectorAll('#aba-coleta input, #aba-coleta select').forEach(i => i.oninput = atualizar);
   $('#c-salvar').onclick = salvarArvore;
+  const trocarFotos = fn => { const atual = lerFormulario(); atual.fotos = fn([...(atual.fotos || [])]); if (S.editando) S.editando = atual; else S.rascunho = atual; telaColeta(); };
+  $('#c-foto').onchange = async e => { const tipo = $('#c-tipofoto').value, novas = []; for (const f of e.target.files) novas.push({ tipo, img: await reduzirFoto(f) }); trocarFotos(l => l.concat(novas)); };
+  document.querySelectorAll('[data-delfotoc]').forEach(b => b.onclick = () => trocarFotos(l => { l.splice(+b.dataset.delfotoc, 1); return l; }));
   if (S.editando) $('#c-cancelar').onclick = () => { S.editando = null; S.rascunho = null; telaColeta(); };
   $('#c-identificar').onclick = () => {
     S.rascunho = lerFormulario(); S.botanica = { modo: 'coleta', caracteres: S.rascunho.caracteres || {}, fotos: S.rascunho.fotos || [] };
