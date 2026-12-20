@@ -1,0 +1,32 @@
+# App de coleta do Inventário Florestal 100%
+
+Versão 1 (19/12/2026). Segue a especificação aprovada da ficha de campo.
+
+## Abas
+- **Mapa**: imagem do projeto, limite do imóvel, UPA, UT, faixas numeradas, esplanadas, estradas, parcelas e as árvores já coletadas, com a posição do GPS ao vivo. Mostra em que UT e faixa a pessoa está, e o X e Y. "Coletar árvore aqui" abre a ficha já com UT, faixa, X e Y. "Gravar trilha" registra o percurso (a tela fica ligada enquanto grava). Exporta trilhas, árvores e faixas em KMZ.
+- **Coleta**: ficha da árvore. Plaqueta sugerida em sequência, espécie, categoria, CAP, altura, fuste, sanidade, X e Y na faixa, GPS automático. Calcula DAP, AB, VCC e VSC na hora. Erros em vermelho bloqueiam; alertas em amarelo pedem confirmação.
+- **Árvores**: lista, totais por categoria, volume de corte, editar e apagar. Avisa plaquetas repetidas.
+- **Identificar**: identificação botânica assistida. "Ensinar o app" cadastra referências de espécies conhecidas (características de casca, tronco, exsudato, cheiro e folha + fotos). Na coleta, o botão "Não sei a espécie" abre a ficha de características e o app sugere as espécies mais parecidas. Se ninguém souber, a árvore fica "a confirmar" com fotos, e a RT confirma depois. Cada confirmação vira nova referência. O ArquivoInventario.csv só sai quando não há árvores a confirmar.
+- **Cubagem**: Huber em seções de 2 m sobre as árvores abatidas. FF por espécie e total, CV. Só libera aplicar o FF na próxima UPA com CV < 15%.
+- **Projeto**: imóvel, UPAs com FF, importação das faixas (CSV), lista de espécies (CSV), limites de alerta.
+- **Exportar**: ArquivoInventario.csv (padrão SEMA), Ficha de Campo, KML, Resumo por UT, Cubagem. Backup para juntar as equipes.
+
+## Arquivos CSV de entrada (separador ponto e vírgula)
+- Faixas: `UPA;UT;Faixa;E inicial;N inicial;Azimute;Comprimento`
+- Espécies: adicionadas pela busca na Tabela de Essências da SEMA (aba Projeto).
+
+## Observações
+- Espécies: Tabela de Essências da SEMA-MT (19.842 registros). A lista inicial do projeto traz as 80 essências usadas nos projetos aprovados. DMC padrão 50 cm, editável por espécie. Castanheira (Bertholletia) e seringueira (Hevea) já vêm como protegidas.
+- Os dados ficam no aparelho. Exporte o backup todo dia.
+- Para instalar no Android com GPS, o app precisa estar publicado num endereço https.
+
+## Mapa do projeto
+O pacote de mapa (.json) é gerado no escritório com `ferramentas/gerar_pacote_mapa.py`, a partir da imagem GeoTIFF e dos shapefiles (os mesmos do Avenza). Os pacotes ficam só na pasta do computador e não vão para o GitHub, porque têm os limites do imóvel. Para levar ao celular, mande o arquivo por WhatsApp ou cabo e carregue na aba Mapa.
+
+## Instalar no celular e no computador
+Endereço: https://angelikatiucia-dev.github.io/inventario-florestal-100/
+
+- **Android (Chrome):** abra o endereço e toque em **⬇ Instalar app** no topo (ou menu ⋮ → "Instalar app"). O ícone Florest aparece na tela inicial e o app funciona sem internet.
+- **iPhone/iPad (Safari):** Compartilhar → "Adicionar à Tela de Início".
+- **Computador (Chrome ou Edge, Windows ou Mac):** abra o endereço e clique em **⬇ Instalar app** (ou no ícone de instalar na barra de endereço). Ele abre em janela própria, como um programa, com a tela larga para o mapa e as tabelas.
+- Abra o app uma vez com internet depois de cada atualização para baixar a versão nova.

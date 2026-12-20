@@ -548,6 +548,26 @@ async function iniciar() {
   document.querySelector('nav').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.aba === 'identificar') S.botanica = null; mostrarAba(b.dataset.aba); };
   mostrarAba(S.mapa ? 'mapa' : 'coleta');
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js');
+  ligarInstalacao();
 }
 
 if (typeof window !== 'undefined') window.addEventListener('DOMContentLoaded', iniciar);
+
+// Instalação como app (celular e computador)
+function ligarInstalacao() {
+  const btn = document.getElementById('btn-instalar'), dica = document.getElementById('dica-instalar');
+  const instalado = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  if (instalado) return;
+  let evento = null;
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); evento = e; btn.hidden = false; });
+  window.addEventListener('appinstalled', () => { btn.hidden = true; dica.hidden = true; });
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (ios) btn.hidden = false;
+  btn.addEventListener('click', async () => {
+    if (evento) { evento.prompt(); await evento.userChoice; evento = null; btn.hidden = true; return; }
+    dica.textContent = ios
+      ? 'No iPhone/iPad: abra no Safari, toque em Compartilhar (quadrado com seta) e depois em "Adicionar à Tela de Início".'
+      : 'Use o menu do navegador (⋮) e escolha "Instalar app" ou "Adicionar à tela inicial".';
+    dica.hidden = !dica.hidden;
+  });
+}

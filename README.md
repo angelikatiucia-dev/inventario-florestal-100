@@ -22,3 +22,11 @@ Versão 1 (19/12/2026). Segue a especificação aprovada da ficha de campo.
 
 ## Mapa do projeto
 O pacote de mapa (.json) é gerado no escritório com `ferramentas/gerar_pacote_mapa.py`, a partir da imagem GeoTIFF e dos shapefiles (os mesmos do Avenza). Os pacotes ficam só na pasta do computador e não vão para o GitHub, porque têm os limites do imóvel. Para levar ao celular, mande o arquivo por WhatsApp ou cabo e carregue na aba Mapa.
+
+## Instalar no celular e no computador
+Endereço: https://angelikatiucia-dev.github.io/inventario-florestal-100/
+
+- **Android (Chrome):** abra o endereço e toque em **⬇ Instalar app** no topo (ou menu ⋮ → "Instalar app"). O ícone Florest aparece na tela inicial e o app funciona sem internet.
+- **iPhone/iPad (Safari):** Compartilhar → "Adicionar à Tela de Início".
+- **Computador (Chrome ou Edge, Windows ou Mac):** abra o endereço e clique em **⬇ Instalar app** (ou no ícone de instalar na barra de endereço). Ele abre em janela própria, como um programa, com a tela larga para o mapa e as tabelas.
+- Abra o app uma vez com internet depois de cada atualização para baixar a versão nova.
