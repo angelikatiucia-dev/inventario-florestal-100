@@ -142,3 +142,7 @@ tr.selecionada td { background: #e3f0ff; }
 .qr-digitar { display: flex; gap: 8px; padding: 0 10px 10px; background: #111; margin: 0; } .qr-digitar input { flex: 2; margin: 0; } .qr-digitar button { flex: 1; margin: 0; }
 .doc-campos th { width: 40%; text-align: left; font-weight: normal; color: #555; } .doc-campos .vazio { color: #b3261e; } .doc-preco { width: 90px; margin: 0; }
 .doc-texto { background: #f4f4f0; padding: 8px; border-radius: 6px; font-size: 14px; }
+a.botao { display: flex; align-items: center; justify-content: center; padding: 10px; border-radius: 8px; background: var(--verde2); color: #fff; text-decoration: none; font-size: 15px; margin: 4px 0; }
+.mn-galeria { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 8px 0; }
+.mn-cena { display: flex; flex-direction: column; padding: 0; margin: 0; background: #fff; border: 1px solid #ccc; border-radius: 8px; overflow: hidden; text-align: left; font-size: 13px; color: #222; }
+.mn-cena img { width: 100%; aspect-ratio: 1; object-fit: cover; } .mn-cena > span { padding: 6px; }
