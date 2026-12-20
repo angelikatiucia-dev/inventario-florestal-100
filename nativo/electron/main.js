@@ -4,7 +4,7 @@ const { app, BrowserWindow, Menu, shell, ipcMain, net } = require('electron');
 const path = require('path'), fs = require('fs'), http = require('http');
 
 // endereços que o Planejamento pode consultar (só leitura de dados públicos)
-const HOSTS = ['storage.googleapis.com', 'sentinel-cogs.s3.us-west-2.amazonaws.com', 's3.amazonaws.com', 'terrabrasilis.dpi.inpe.br', 'overpass-api.de'];
+const HOSTS = ['storage.googleapis.com', 'sentinel-cogs.s3.us-west-2.amazonaws.com', 's3.amazonaws.com', 'terrabrasilis.dpi.inpe.br', 'overpass-api.de', 'geo.sema.mt.gov.br', 'basegeo-api.sema.mt.gov.br'];
 
 function criarJanela() {
   const win = new BrowserWindow({

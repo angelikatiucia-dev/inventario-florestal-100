@@ -61,7 +61,7 @@ async function plImportarCar(input) {
     const car = PLAN.organizarCar(camadas);
     PL.d = { nome: PL.d?.nome || S.projeto.imovel || '', criadoEm: new Date().toISOString(), params: PL.d?.params || PLAN.PARAMETROS(), car,
       upaFonte: car.camadas.vegetacao ? 'vegetacao' : 'imovel', importados: [] };
-    PL.g = null; PL.r = {}; PL.vista = null; PL.cache = {};
+    PL.g = null; PL.r = {}; PL.vista = null; PL.cache = {}; PL.semaImg = null;
     plGarantirGrade();
     avisar(`CAR carregado: ${br(car.areaHa, 2)} ha, ${Object.keys(car.camadas).length} temas.`);
   });
@@ -73,6 +73,63 @@ async function plImportarUpa(input) {
     PL.d.upaFeicoes = GEO.paraUtm(c, PL.d.car.zona).feicoes.map(f => ({ atrib: f.atrib, partes: f.partes })); PL.d.upaFonte = 'importada'; PL.d.upaNome = c.nome;
     plAtualizarUpa();
   });
+}
+
+// ---------- 1b) base da SEMA-MT (geoportal) ----------
+// Baixa só a região do imóvel e guarda em PL.d.sema (banco local): depois funciona sem internet.
+const PL_SEMA_OCULTAS = ['car_atp', 'car_analise', 'car_app', 'car_arl', 'sfb_drenagem', 'sfb_massa', 'uso_restrito', 'assent_incra', 'uc_amort', 'ti_amort', 'desembargo_sema'];
+const plSemaOculta = id => PL.ocultas['s_' + id] ?? PL_SEMA_OCULTAS.includes(id);
+async function plChaveSema() {
+  if (PL.chaveSema) return PL.chaveSema;
+  const chave = SEMA.chaveDoCatalogo(new TextDecoder().decode(await plBaixar(SEMA.CATALOGO)));
+  if (!chave) throw new Error('O catálogo do geoportal da SEMA mudou: não achei a chave de acesso pública.');
+  return (PL.chaveSema = chave);
+}
+async function plBuscarSema() {
+  await plTarefa('Base da SEMA-MT', async () => {
+    plGarantirGrade();
+    plProgresso('Consultando o catálogo do geoportal da SEMA…');
+    const chave = await plChaveSema(), zona = PL.d.car.zona, bbox = SEMA.bboxGeo(GEO.limites(PL.d.car.camadas.imovel.feicoes), zona, PL.d.params.margemSemaM ?? 2000);
+    const dados = {}, falhas = [];
+    let feitas = 0; const fila = [...SEMA.CAMADAS];
+    const trabalhador = async () => { for (let c; (c = fila.shift());) {
+      try {
+        const txt = new TextDecoder().decode(await plBaixar(SEMA.urlWfs(c.camada, bbox, chave)));
+        if (!/^\s*\{/.test(txt)) throw new Error(txt.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120));
+        const r = SEMA.feicoesDeGeoJson(JSON.parse(txt), zona, bbox); r.tipo = r.tipo || 'poligono'; dados[c.id] = r;
+      } catch (e) { console.warn(c.camada, e); falhas.push(c.nome); }
+      plProgresso(`Baixando da SEMA-MT: ${++feitas} de ${SEMA.CAMADAS.length} camadas…`);
+    } };
+    plProgresso(`Baixando da SEMA-MT: 0 de ${SEMA.CAMADAS.length} camadas…`);
+    await Promise.all([1, 2, 3, 4].map(trabalhador));
+    if (!Object.keys(dados).length) throw new Error('O geoportal da SEMA não respondeu (sem internet?).');
+    plProgresso('Cruzando com o imóvel…'); await new Promise(ok => setTimeout(ok, 30));
+    const an = SEMA.analisar(PL.g, PL.m, dados);
+    PL.d.sema = { em: new Date().toISOString(), bbox, dados, falhas, quadro: an.quadro, alertas: an.alertas, avisos: an.avisos, autorizacoes: an.autorizacoes };
+    avisar(`Base da SEMA-MT salva no computador: ${an.quadro.filter(q => q.naRegiao).length} camadas com dados na região${falhas.length ? `, ${falhas.length} sem resposta` : ''}.`);
+  });
+}
+async function plImagemSema(idx) {
+  const im = SEMA.IMAGENS[idx]; if (!im) { PL.semaImg = null; plDesenhar(); return; }
+  if (PL.ocupado) return avisar('Aguarde a tarefa em andamento.', 'erro');
+  PL.ocupado = true; plProgresso(`Baixando a imagem ${im.nome} da SEMA-MT…`);
+  try {
+    const g = PL.g, ext = [g.x0, g.y0 - g.ny * g.cel, g.x0 + g.nx * g.cel, g.y0], f = Math.min(1, 2048 / Math.max(g.nx, g.ny));
+    const w = Math.max(64, Math.round(g.nx * f)), h = Math.max(64, Math.round(g.ny * f));
+    const b = await plBaixar(SEMA.urlWms(im.camada, ext, g.zona, w, h, await plChaveSema()));
+    const bmp = await createImageBitmap(new Blob([b], { type: 'image/jpeg' }));
+    PL.semaImg = { bmp, ext, nome: im.nome, idx }; PL.d.semaImgIdx = idx; PL.ocultas.semaImg = false; await plSalvar();
+  } catch (e) { console.error(e); avisar('Imagem da SEMA: ' + (e.message || e), 'erro'); }
+  finally { PL.ocupado = false; plProgresso(''); telaPlanejamento(); }
+}
+function plSemaHtml(d) {
+  const s = d.sema, fmt = q => q.unidade === 'ha' ? plHa(q.medida) + ' ha' : q.unidade === 'km' ? br(q.medida, 2) + ' km' : q.medida;
+  if (!s) return '';
+  const linhas = s.quadro.filter(q => q.naRegiao).map(q => `<tr><td>${esc(q.nome)}${q.incompleto ? ' <span title="A SEMA limitou a resposta: há mais feições na região.">*</span>' : ''}</td><td>${q.naRegiao}</td><td>${q.noImovel ? fmt(q) : '–'}</td></tr>`).join('');
+  return `<table class="lista"><tr><th>Camada da SEMA</th><th>Na região</th><th>No imóvel</th></tr>${linhas || '<tr><td colspan="3">Nada na região.</td></tr>'}</table>
+    ${s.alertas.map(a => `<div class="alerta">${esc(a)}</div>`).join('')}${s.avisos.map(a => `<div class="aviso">${esc(a)}</div>`).join('')}
+    ${s.autorizacoes.length ? `<p><b>Autorizações sobre o imóvel</b></p>${s.autorizacoes.map(a => `<p class="dica">${esc(a.texto)}: ${plHa(a.ha)} ha${/^https:\/\//.test(a.pdf) ? ` · <a href="${esc(a.pdf)}" target="_blank" rel="noopener">PDF</a>` : ''}</p>`).join('')}` : ''}
+    <p class="dica">Baixado em ${new Date(s.em).toLocaleString('pt-BR')}${s.falhas.length ? ` · sem resposta: ${esc(s.falhas.join(', '))}` : ''}. Fonte: Geoportal SEMA-MT.</p>`;
 }
 
 // ---------- 2) dinâmica ----------
@@ -153,9 +210,11 @@ async function plGerarDinamica() {
     catch (e) { fontes.push('INPE TerraBrasilis: sem resposta (' + e.message + ')'); }
     if (!PL.r.ndvi) { try { await plBuscarSentinel(); } catch (e) { console.warn(e); } }
     if (PL.r.ndvi) fontes.push(`NDVI atual: Sentinel-2 ${PL.d.cena?.data || ''}`);
+    const semaDin = PL.d.sema ? SEMA.analisar(PL.g, PL.m, PL.d.sema.dados).dinamica : [];
+    if (PL.d.sema) fontes.push(`SEMA-MT: desmatamento 2012–2018 (${semaDin.length} polígonos no imóvel)`);
     if (PL.d.importados.length) fontes.push(`${PL.d.importados.length} polígonos importados pela RT`);
     plProgresso('Classificando e gerando os polígonos…'); await new Promise(ok => setTimeout(ok, 30));
-    const din = PLAN.dinamica(PL.g, PL.m, { perda: PL.r.perda, cobertura2000: PL.r.cobertura, ndvi: PL.r.ndvi, alertas: [...inpe.alertas, ...PL.d.importados] }, PL.d.params);
+    const din = PLAN.dinamica(PL.g, PL.m, { perda: PL.r.perda, cobertura2000: PL.r.cobertura, ndvi: PL.r.ndvi, alertas: [...semaDin, ...inpe.alertas, ...PL.d.importados] }, PL.d.params);
     PL.r.dinClasse = din.classe; PL.cache.dinamica = null;
     PL.d.dinamica = { tabela: din.tabela, feicoes: din.feicoes, alertasLegais: din.alertasLegais, floresta2000Ha: din.floresta2000Ha, fontes, em: new Date().toISOString() };
   });
@@ -354,6 +413,7 @@ function plRelatorio() {
 <h1>Planejamento pré-inventário — ${esc(d.nome || 'Imóvel')}</h1>
 <p class="dica">Gerado pelo Florest Inventário em ${new Date().toLocaleString('pt-BR')}. Documento de apoio à responsável técnica; os resultados automáticos precisam ser conferidos na imagem e em campo.</p>
 <h2>1. Imóvel (CAR)</h2><table>${linha('Código / identificação', esc(car.atributos.codigo))}${linha('Área do imóvel (ha)', plHa(q.imovel))}${linha('APP (ha)', plHa(q.app))}${linha('Reserva legal (ha)', plHa(q.arl))}${linha('Vegetação nativa (ha)', plHa(q.vegetacao))}${linha('Área consolidada (ha)', plHa(q.consolidada))}${linha('Área considerada para manejo (ha)', plHa(d.upaHa))}${linha('Fuso UTM', car.zona + 'S (SIRGAS 2000)')}</table>
+${d.sema ? `<h2>1b. Base da SEMA-MT (geoportal)</h2>${plSemaHtml(d)}` : ''}
 <h2>2. Dinâmica de desmatamento (2000 até hoje)</h2>${din ? `<p>Floresta em 2000 dentro do imóvel: <b>${plHa(din.floresta2000Ha)} ha</b>.</p>
 <table><tr><th>Ano</th><th>Desmate (ha)</th><th>Exploração seletiva (ha)</th><th>Fogo (ha)</th></tr>${anos.map(a => `<tr><td>${a}</td><td>${plHa(din.tabela[a].desmate)}</td><td>${plHa(din.tabela[a].seletiva)}</td><td>${plHa(din.tabela[a].fogo)}</td></tr>`).join('')}</table>
 ${din.alertasLegais.map(a => `<div class="alerta">${esc(a)}</div>`).join('')}<p class="dica">Fontes: ${din.fontes.map(esc).join('; ')}. Arquivos: DESMATE, EXP_SELETIVA e EXP_EVENTUAL.</p>` : '<p>Não gerada.</p>'}
@@ -403,12 +463,19 @@ function plDesenhar() {
   if (!PL.vista) PL.vista = plVistaInicial(c);
   const g2 = c.getContext('2d'), v = PL.vista, tx = E => (E - v.E) / v.mpp + W / 2, ty = N => (v.N - N) / v.mpp + H / 2;
   g2.setTransform(dpr, 0, 0, dpr, 0, 0); g2.fillStyle = '#1d2a1c'; g2.fillRect(0, 0, W, H);
+  if (PL.semaImg && !PL.ocultas.semaImg) { const [a0, b0, a1, b1] = PL.semaImg.ext; g2.imageSmoothingEnabled = true; g2.drawImage(PL.semaImg.bmp, tx(a0), ty(b1), (a1 - a0) / v.mpp, (b1 - b0) / v.mpp); }
   if (PL.g) { g2.imageSmoothingEnabled = false; for (const [id, , cor] of plCamadasRaster()) if (!PL.ocultas[id]) g2.drawImage(plRasterCanvas(id, cor), tx(PL.g.x0), ty(PL.g.y0), PL.g.nx * PL.g.cel / v.mpp, PL.g.ny * PL.g.cel / v.mpp); }
   const linha = (pts, fechar) => { g2.beginPath(); pts.forEach(([x, y], i) => i ? g2.lineTo(tx(x), ty(y)) : g2.moveTo(tx(x), ty(y))); if (fechar) g2.closePath(); };
   const vet = (id, feicoes, tipo, larg = 2, preencher) => { if (PL.ocultas[id] || !feicoes?.length) return; g2.strokeStyle = PL_CORES[id]; g2.lineWidth = larg; g2.fillStyle = preencher || PL_CORES[id];
     for (const f of feicoes) { g2.beginPath(); for (const p of f.partes) { p.forEach(([x, y], i) => i ? g2.lineTo(tx(x), ty(y)) : g2.moveTo(tx(x), ty(y))); if (tipo === 'poligono') g2.closePath(); } if (preencher) g2.fill('evenodd'); g2.stroke(); } };
   const d = PL.d, cm = d.car.camadas, lg = d.logistica;
   vet('app', cm.app?.feicoes, 'poligono', 1, 'rgba(47,140,255,.35)'); vet('arl', cm.arl?.feicoes, 'poligono', 1.2); vet('consolidada', cm.consolidada?.feicoes, 'poligono', 1.2, 'rgba(255,255,255,.25)');
+  if (d.sema) for (const c of SEMA.CAMADAS) { const sd = d.sema.dados[c.id]; if (!sd?.feicoes.length || plSemaOculta(c.id)) continue;
+    g2.strokeStyle = c.cor; g2.fillStyle = c.cor; g2.lineWidth = sd.tipo === 'linha' ? 1.5 : 2; g2.setLineDash(c.grupo === 'car' ? [6, 4] : []);
+    for (const f of sd.feicoes) { if (sd.tipo === 'ponto') { for (const p of f.partes) for (const [x, y] of p) { g2.beginPath(); g2.arc(tx(x), ty(y), 4, 0, 7); g2.fill(); } continue; }
+      g2.beginPath(); for (const p of f.partes) { p.forEach(([x, y], i) => i ? g2.lineTo(tx(x), ty(y)) : g2.moveTo(tx(x), ty(y))); if (sd.tipo === 'poligono') g2.closePath(); }
+      if (sd.tipo === 'poligono' && ['fiscalizacao', 'dinamica', 'restricao'].includes(c.grupo)) { g2.globalAlpha = 0.25; g2.fill('evenodd'); g2.globalAlpha = 1; } g2.stroke(); }
+    g2.setLineDash([]); }
   vet('imovel', cm.imovel.feicoes, 'poligono', 3);
   if (d.upaFonte === 'importada') vet('upa', d.upaFeicoes, 'poligono', 2.5);
   vet('existentes', d.existentes, 'linha', 3);
@@ -465,7 +532,11 @@ async function telaPlanejamento() {
       <label>Área de manejo (AMF/UPA)<select id="pl-upa">
         ${[['vegetacao', 'Vegetação nativa do CAR'], ['arl', 'Reserva legal do CAR'], ['imovel', 'Imóvel menos área consolidada'], ['importada', 'AMF/UPA importada' + (d.upaNome ? ': ' + d.upaNome : '')]].map(([v, t]) => `<option value="${v}" ${d.upaFonte === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
       <p class="dica">${plHa(d.upaHa)} ha considerados. Importar AMF/UPA (shapefile ou KML): <input type="file" id="pl-upa-arq" multiple accept=".zip,.shp,.dbf,.prj,.kml,.kmz"></p>
-      <p class="dica">Trocar de imóvel: <input type="file" id="pl-car" multiple accept=".zip,.shp,.dbf,.prj,.cpg,.shx"></p>`, false)}
+      <p class="dica">Trocar de imóvel: <input type="file" id="pl-car" multiple accept=".zip,.shp,.dbf,.prj,.cpg,.shx"></p>
+      <div class="pl-sub"><b>Base da SEMA-MT</b> (geoportal): CAR dos vizinhos, AUTEX/AEF/AD, embargos e autos, desmatamento 2012–2018, hidrografia, UC e terras indígenas da região do imóvel. Fica salva neste computador.
+        <button class="grande" id="pl-sema">${d.sema ? '↻ Atualizar dados da SEMA-MT' : '⬇ Baixar dados da SEMA-MT'}</button>
+        ${plSemaHtml(d)}
+        <label>Imagem do ano (mosaicos da SEMA)<select id="pl-sema-img"><option value="">nenhuma</option>${SEMA.IMAGENS.map((im, i) => `<option value="${i}" ${PL.semaImg?.idx === i ? 'selected' : ''}>${esc(im.nome)}</option>`).join('')}</select></label></div>`, !!d.car && !d.sema)}
     ${passo(2, 'Dinâmica de desmatamento 2000 até hoje', !!din, `
       <p class="dica">Cruza a perda anual de floresta (Hansen/GFC, Landsat 30 m) com o PRODES e o DETER do INPE (corte raso, corte seletivo e cicatriz de queimada) e com a imagem atual. A causa sugerida precisa ser conferida pela RT na imagem.</p>
       <button class="grande" id="pl-din">${din ? '↻ Gerar de novo' : '▶ Gerar dinâmica'}</button>
@@ -512,7 +583,9 @@ async function telaPlanejamento() {
    </div>
    <div class="pl-mapa">
     <div class="pl-camadas">${[...plCamadasRaster().map(([id, nome]) => [id, nome]), ['imovel', 'Imóvel'], ['app', 'APP'], ['arl', 'Reserva legal'], ['consolidada', 'Consolidada'], ['upa', 'AMF/UPA'], ['existentes', 'Estradas existentes'],
-      ...(lg ? [['principal', 'Principal'], ['secundarias', 'Secundárias'], ['esplanadas', 'Esplanadas'], ['faixas', 'Faixas'], ['travessias', 'Travessias']] : [])].map(([id, nome]) => `<label><input type="checkbox" data-camada="${id}" ${PL.ocultas[id] ? '' : 'checked'}> ${esc(nome)}</label>`).join('')}</div>
+      ...(PL.semaImg ? [['semaImg', 'Imagem ' + PL.semaImg.nome]] : []),
+      ...(d.sema ? SEMA.CAMADAS.filter(c => d.sema.dados[c.id]?.feicoes.length).map(c => ['s_' + c.id, 'SEMA: ' + c.nome]) : []),
+      ...(lg ? [['principal', 'Principal'], ['secundarias', 'Secundárias'], ['esplanadas', 'Esplanadas'], ['faixas', 'Faixas'], ['travessias', 'Travessias']] : [])].map(([id, nome]) => `<label><input type="checkbox" data-camada="${id}" ${(id.startsWith('s_') ? plSemaOculta(id.slice(2)) : PL.ocultas[id]) ? '' : 'checked'}> ${esc(nome)}</label>`).join('')}</div>
     <canvas id="pl-canvas" class="${PL.modo === 'acesso' ? 'mirando' : ''}"></canvas>
     <div class="dica" id="pl-coord">${PL.modo === 'acesso' ? 'Clique no mapa onde a estrada de acesso chega ao imóvel.' : 'Arraste para mover, roda do mouse para aproximar.'}</div>
    </div>
@@ -522,6 +595,8 @@ async function telaPlanejamento() {
   on('pl-car', 'onchange', e => plImportarCar(e.target));
   on('pl-upa', 'onchange', async e => { if (e.target.value === 'importada' && !d.upaFeicoes) return $('#pl-upa-arq').click(); d.upaFonte = e.target.value; plAtualizarUpa(); await plSalvar(); telaPlanejamento(); });
   on('pl-upa-arq', 'onchange', e => plImportarUpa(e.target));
+  on('pl-sema', 'onclick', plBuscarSema);
+  on('pl-sema-img', 'onchange', e => plImagemSema(e.target.value === '' ? -1 : +e.target.value));
   on('pl-din', 'onclick', plGerarDinamica); on('pl-din-exp', 'onclick', plExportarDinamica);
   on('pl-imp', 'onchange', e => plImportarDinamica(e.target));
   on('pl-imp-limpar', 'onclick', async () => { d.importados = []; await plSalvar(); telaPlanejamento(); });
