@@ -1,6 +1,6 @@
 // Armazenamento offline no aparelho (IndexedDB). Tudo fica no celular até exportar.
 const DB = (() => {
-  const NOME = 'inventario100', VERSAO = 7;
+  const NOME = 'inventario100', VERSAO = 8;
   let conexao;
 
   function abrir() {
@@ -21,6 +21,8 @@ const DB = (() => {
         if (!tem('exploracao')) db.createObjectStore('exploracao', { keyPath: 'id' });   // abate, não abate, arraste, baldeio
         if (!tem('toras')) db.createObjectStore('toras', { keyPath: 'id' });
         if (!tem('romaneios')) db.createObjectStore('romaneios', { keyPath: 'id' });
+        if (!tem('clientes')) db.createObjectStore('clientes', { keyPath: 'id' });   // destinatários da madeira (NF e GF)
+        if (!tem('veiculos')) db.createObjectStore('veiculos', { keyPath: 'id' });
         if (!tem('usuarios')) db.createObjectStore('usuarios', { keyPath: 'login' });
       };
       req.onsuccess = () => {

@@ -125,6 +125,12 @@ A aba **Exploração** abre no celular de cada pessoa da equipe, sem internet. C
 
 **Volume autorizado.** A regra de tolerância do decreto foi retirada: o app não bloqueia nada por volume. Ele mostra o saldo por espécie (AUTEX digitada em Configurar ou, sem ela, o VCC de corte do inventário) e avisa quando o volume medido nas toras passa do autorizado.
 
+**Clientes e veículos.** Cadastro dos destinatários da madeira e dos veículos transportadores, com uma pasta para cada um:
+- Cliente: razão social, CNPJ/CPF, inscrição estadual, CC-SEMA, endereço, município, Licença de Operação (número e validade), documentos anexados (cartão CNPJ, IE, CC-SEMA, LO, parecer técnico da LO, em PDF ou foto) e fotos da fachada e do pátio tiradas pelo app, carimbadas com data, hora e coordenadas.
+- Veículo: placa (e do reboque), tipo, RENAVAM, proprietário, motorista padrão com CPF, capacidade e documentos (CRLV, CNH).
+- No romaneio, o romaneador escolhe o cliente e o veículo e tira a foto do caminhão carregado (com data e coordenadas). O romaneio não fecha sem CNPJ, IE, CC-SEMA e LO válida do cliente, fotos da fachada e do pátio, e a foto da carga. Foto do cliente com mais de 180 dias, falta do parecer da LO ou do CRLV geram alerta.
+- O romaneio guarda uma cópia dos dados do cliente e do veículo no dia da carga, com as coordenadas do destino (foto do pátio) e da carga. A pasta de cada um pode ser baixada em .zip.
+
 **Produção.** Por pessoa e por período: abates e arrastes (com o VCC do inventário), toras e volume do repique, baldeio, romaneios e dias trabalhados. Planilha para o pagamento por produção com o detalhe de cada registro.
 
 **Envio ao escritório.** Não há servidor: cada celular guarda os registros. Quando pega internet, o app avisa e a pessoa toca em **Enviar**, que gera um pacote (.json) para mandar por WhatsApp ou e-mail. No escritório, a administradora recebe os pacotes na mesma tela. O backup geral também leva a exploração.

@@ -160,7 +160,8 @@ async function abExportarPacote() {
   const P = exP();
   if (!P.autexNumero) avisar('Atenção: sem o número da AUTEX.', 'erro');
   const arvores = S.arvores.map(({ fotos, caracteres, ...a }) => a);   // sem fotos, para o arquivo ficar leve
-  const pac = { tipo: 'florest-abertura', versao: 1, data: new Date().toISOString(), por: S.usuario?.login, projeto: S.projeto, mapa: S.mapa, arvores, usuarios: await AUTH.usuarios() };
+  await cadCarregar();
+  const pac = { tipo: 'florest-abertura', versao: 1, data: new Date().toISOString(), por: S.usuario?.login, projeto: S.projeto, mapa: S.mapa, arvores, clientes: S.clientes, veiculos: S.veiculos, usuarios: await AUTH.usuarios() };
   baixar(nomeArq('Abertura_Exploracao') + '.json', JSON.stringify(pac), 'application/json');
 }
 // aplica o pacote de abertura no celular (mantém os registros de exploração já feitos)
@@ -171,5 +172,7 @@ async function abAplicarPacote(d) {
   const fotos = Object.fromEntries(S.arvores.filter(a => a.fotos?.length).map(a => [a.id, a.fotos]));
   await DB.limpar('arvores'); for (const a of d.arvores || []) await DB.salvar('arvores', fotos[a.id] ? { ...a, fotos: fotos[a.id] } : a);
   S.arvores = await DB.listar('arvores'); if (typeof EX !== 'undefined') EX.cacheArv = null;
+  for (const [loja, l] of [['clientes', d.clientes], ['veiculos', d.veiculos]]) for (const x of l || []) await DB.salvar(loja, { ...x, enviado: true });
+  S.clientes = null; await cadCarregar();
   return `Abertura da exploração carregada: ${S.arvores.length} árvores, AUTEX ${d.projeto?.explo?.autexNumero || '?'}.`;
 }

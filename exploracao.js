@@ -38,11 +38,12 @@ async function exAnular(loja, obj, motivo) {
 // ---------- tela ----------
 const EX_VISTAS = [
   ['campo', 'Árvores', () => true], ['repique', 'Repique', () => exPode('repique')], ['patios', 'Esplanadas', () => exPode('baldeio') || exPode('repique') || exPode('romaneio')],
-  ['romaneio', 'Romaneio', () => exPode('romaneio')], ['producao', 'Produção', () => true], ['monitor', 'Monitoramento', () => S.usuario?.papel === 'admin'],
+  ['romaneio', 'Romaneio', () => exPode('romaneio')], ['cadastros', 'Clientes e veículos', () => exPode('romaneio')], ['producao', 'Produção', () => true], ['monitor', 'Monitoramento', () => S.usuario?.papel === 'admin'],
   ['config', 'Configurar', () => S.usuario?.papel === 'admin'], ['envio', 'Enviar', () => true],
 ];
 async function telaExploracao() {
   if (!S.eventos) await exCarregar();
+  await cadCarregar();
   exP();
   if (!EX.vista) EX.vista = { repique: 'repique', romaneio: 'romaneio', baldeio: 'patios' }[exFuncao()] || 'campo';
   const vistas = EX_VISTAS.filter(v => v[2]());
@@ -55,7 +56,7 @@ async function telaExploracao() {
     <div id="ex-corpo"></div>`;
   $('#ex-consulta').onclick = exConsultarTora;
   $('#aba-exploracao .ex-vistas').onclick = e => { const b = e.target.closest('[data-exv]'); if (b) { EX.vista = b.dataset.exv; telaExploracao(); } };
-  ({ campo: exVistaCampo, repique: exVistaRepique, patios: exVistaPatios, romaneio: exVistaRomaneio, producao: exVistaProducao, monitor: exVistaMonitor, config: exVistaConfig, envio: exVistaEnvio })[EX.vista]();
+  ({ campo: exVistaCampo, repique: exVistaRepique, patios: exVistaPatios, romaneio: exVistaRomaneio, producao: exVistaProducao, monitor: exVistaMonitor, config: exVistaConfig, envio: exVistaEnvio, cadastros: cadTela })[EX.vista]();
 }
 const exCorpo = html => { $('#ex-corpo').innerHTML = html; };
 
@@ -283,19 +284,29 @@ function exVistaRomaneio() {
         return `<tr class="${m.anulado ? 'inativo' : ''}"><td>${m.numero}</td><td>${new Date(m.data).toLocaleDateString('pt-BR')}</td><td>${esc(m.placa)}</td><td>${esc(m.destino)}</td><td>${m.toras.length}</td><td>${br(v, 2)}</td>
         <td><button class="link" data-mxl="${m.id}">planilha</button> <button class="link" data-mimp="${m.id}">imprimir</button>${m.anulado ? ' (anulado)' : ''}</td></tr>`; }).join('')}</table>
       <p class="dica">O romaneio sai pronto para o operador lançar no SISFLORA 2.0 e emitir a GF e a NF. A emissão é feita por ele, com o certificado digital.</p>`);
-    $('#exm-novo').onclick = () => { EX.carga = { id: uid(), numero: Math.max(0, ...(S.romaneios || []).map(m => +m.numero || 0)) + 1, placa: '', motorista: '', destino: '', destinoCcsema: '', destinoMunicipio: '', obs: '', toras: [] }; exVistaRomaneio(); };
+    $('#exm-novo').onclick = () => { EX.carga = { id: uid(), numero: Math.max(0, ...(S.romaneios || []).map(m => +m.numero || 0)) + 1, clienteId: '', veiculoId: '', placa: '', motorista: '', motoristaCpf: '', destino: '', destinoCcsema: '', destinoMunicipio: '', obs: '', fotosCarga: [], toras: [] }; exVistaRomaneio(); };
     $('#ex-corpo').querySelectorAll('[data-mxl]').forEach(b => b.onclick = () => exPlanilhaRomaneio(S.romaneios.find(m => m.id === b.dataset.mxl)));
     $('#ex-corpo').querySelectorAll('[data-mimp]').forEach(b => b.onclick = () => exImprimirRomaneio(S.romaneios.find(m => m.id === b.dataset.mimp)));
     return;
   }
   const restr = EXP.noRestritivo(new Date(), P), sel = C.toras.map(id => ativas.find(t => t.id === id)).filter(Boolean);
   const porEsp = {}; sel.forEach(t => { const l = porEsp[t.codEsp] = porEsp[t.codEsp] || { n: 0, v: 0 }; l.n++; l.v += t.volume; });
-  const campo = (k, rot) => `<label>${rot}<input data-mk="${k}" value="${esc(C[k])}"></label>`;
+  const campo = (k, rot) => `<label>${rot}<input data-mk="${k}" value="${esc(C[k] ?? '')}"></label>`;
+  const cli = S.clientes.find(c => c.id === C.clienteId), vei = S.veiculos.find(v => v.id === C.veiculoId);
+  const pc = cadPendCliente(cli), pv = cadPendVeiculo(vei);
+  if (!C.fotosCarga?.length) pv.erros.push('Tire a foto do caminhão carregado (com data e coordenadas).');
+  EX.pendCarga = [...pc.erros, ...pv.erros];
   exCorpo(`
     <h3>Romaneio nº ${C.numero}</h3>
-    <div class="linha2">${campo('placa', 'Placa do caminhão')}${campo('motorista', 'Motorista')}</div>
-    <div class="linha2">${campo('destino', 'Destino (serraria / comprador)')}${campo('destinoCcsema', 'CC-SEMA do destino')}</div>
-    ${campo('destinoMunicipio', 'Município do destino')}
+    <label>Cliente (destino)<select id="exm-cli"><option value="">escolha…</option>${S.clientes.filter(c => !c.inativo).sort((a, b) => a.nome.localeCompare(b.nome)).map(c => `<option value="${c.id}" ${c.id === C.clienteId ? 'selected' : ''}>${esc(c.nome)} · ${esc(c.municipio || '')}</option>`).join('')}</select></label>
+    ${cli ? `<div class="dica">CNPJ/CPF ${esc(cli.doc || '–')} · IE ${esc(cli.ie || '–')} · CC-SEMA ${esc(cli.ccsema || '–')} · LO ${esc(cli.loNumero || '–')}${cli.loValidade ? ' até ' + cli.loValidade.split('-').reverse().join('/') : ''}</div>` : ''}
+    ${pc.erros.map(x => `<div class="erro">${esc(x)}</div>`).join('')}${pc.alertas.map(x => `<div class="alerta">${esc(x)}</div>`).join('')}
+    <label>Veículo<select id="exm-vei"><option value="">escolha…</option>${S.veiculos.filter(v => !v.inativo).sort((a, b) => a.placa.localeCompare(b.placa)).map(v => `<option value="${v.id}" ${v.id === C.veiculoId ? 'selected' : ''}>${esc(v.placa)}${v.placa2 ? ' + ' + esc(v.placa2) : ''} · ${esc(v.tipo || '')}</option>`).join('')}</select></label>
+    <p class="dica">Cliente ou veículo novo: cadastre em "Clientes e veículos".</p>
+    <div class="linha2">${campo('motorista', 'Motorista')}${campo('motoristaCpf', 'CPF do motorista')}</div>
+    <div class="linha2"><label class="botao-foto">📷 Foto do caminhão carregado<input id="exm-foto" type="file" accept="image/*" capture="environment" hidden></label><span class="dica">${(C.fotosCarga || []).length} foto(s)</span></div>
+    <div class="fotos">${(C.fotosCarga || []).map((f, i) => `<figure><img src="${f.img}"><figcaption>${new Date(f.data).toLocaleTimeString('pt-BR')}${f.gps ? '' : ' · sem GPS'} <button class="link perigo" data-mfdel="${i}">x</button></figcaption></figure>`).join('')}</div>
+    ${pv.erros.map(x => `<div class="erro">${esc(x)}</div>`).join('')}${pv.alertas.map(x => `<div class="alerta">${esc(x)}</div>`).join('')}
     ${restr ? '<div class="erro">Período restritivo: só entram toras que estão na esplanada central.</div>' : ''}
     <button class="principal" id="exm-qr">📷 Ler etiqueta da tora</button>
     <div class="linha2"><label>ou digite a etiqueta<input id="exm-etq" type="number" inputmode="numeric"></label><button id="exm-add">Adicionar</button></div>
@@ -306,6 +317,14 @@ function exVistaRomaneio() {
     <button class="principal" id="exm-fechar" ${sel.length ? '' : 'disabled'}>Fechar romaneio e gerar planilha</button>
     <button class="link" id="exm-cancelar">cancelar</button>`);
   $('#ex-corpo').querySelectorAll('[data-mk]').forEach(i => i.oninput = () => { C[i.dataset.mk] = i.value; });
+  $('#exm-cli').onchange = e => { const c = S.clientes.find(x => x.id === e.target.value); Object.assign(C, { clienteId: c?.id || '', destino: c?.nome || '', destinoCcsema: c?.ccsema || '', destinoMunicipio: c?.municipio || '' }); exVistaRomaneio(); };
+  $('#exm-vei').onchange = e => { const v = S.veiculos.find(x => x.id === e.target.value); Object.assign(C, { veiculoId: v?.id || '', placa: v?.placa || '', motorista: C.motorista || v?.motoristaNome || '', motoristaCpf: C.motoristaCpf || v?.motoristaCpf || '' }); exVistaRomaneio(); };
+  $('#exm-foto').onchange = async e => {
+    if (!S.gps) return avisar('Espere o GPS: a foto da carga precisa das coordenadas.', 'erro');
+    for (const f of e.target.files) C.fotosCarga.push(await cadCarimbarFoto(f, { ...S.gps }, `Romaneio ${C.numero} · ${C.placa || 'veículo'}`, 1200));
+    exVistaRomaneio();
+  };
+  $('#ex-corpo').querySelectorAll('[data-mfdel]').forEach(b => b.onclick = () => { C.fotosCarga.splice(+b.dataset.mfdel, 1); exVistaRomaneio(); });
   const adicionar = n => {
     const t = ativas.find(x => +x.etiqueta === n);
     if (!t) return avisar(`Etiqueta ${n} não está no repique.`, 'erro');
@@ -320,7 +339,11 @@ function exVistaRomaneio() {
   $('#ex-corpo').querySelectorAll('[data-mdel]').forEach(b => b.onclick = () => { C.toras = C.toras.filter(id => id !== b.dataset.mdel); exVistaRomaneio(); });
   $('#exm-cancelar').onclick = () => { EX.carga = null; exVistaRomaneio(); };
   $('#exm-fechar').onclick = async () => {
-    if (!C.placa.trim()) return avisar('Informe a placa.', 'erro');
+    if (EX.pendCarga.length) return avisar(EX.pendCarga[0], 'erro');
+    const cli = S.clientes.find(c => c.id === C.clienteId), vei = S.veiculos.find(v => v.id === C.veiculoId), coord = cadCoordCliente(cli);
+    // cópia dos dados do cliente e do veículo no dia da carga (o cadastro pode mudar depois)
+    C.cliente = { nome: cli.nome, doc: cli.doc, ie: cli.ie, ccsema: cli.ccsema, endereco: cli.endereco, municipio: cli.municipio, uf: cli.uf, loNumero: cli.loNumero, loValidade: cli.loValidade, lat: coord?.lat ?? null, lon: coord?.lon ?? null };
+    C.veiculo = { placa: vei.placa, placa2: vei.placa2, tipo: vei.tipo, renavam: vei.renavam, proprietario: vei.proprietario, proprietarioDoc: vei.proprietarioDoc };
     const m = { ...C, data: new Date().toISOString(), gps: exGps(), patioOrigem: Object.fromEntries(sel.map(t => [t.id, t.patio])), ...exEu(), enviado: false };
     await DB.salvar('romaneios', m); S.romaneios.push(m); EX.carga = null; exAvisoRede();
     avisar(`Romaneio ${m.numero} fechado.`); exPlanilhaRomaneio(m); exVistaRomaneio();
@@ -334,7 +357,10 @@ function exLinhasRomaneio(m) {
 function exPlanilhaRomaneio(m) {
   const P = exP(), { toras, linhas } = exLinhasRomaneio(m), vol = toras.reduce((s, t) => s + t.volume, 0);
   const cab = [['ROMANEIO DE CARGA', m.numero], ['Data', new Date(m.data).toLocaleString('pt-BR')], ['Imóvel', S.projeto.imovel], ['Município', S.projeto.municipio], ['AUTEX', P.autexNumero], ['Detentor', P.detentorNome], ['CPF/CNPJ', P.detentorDoc], ['Inscrição estadual', P.inscricaoEstadual], ['CC-SEMA do detentor', P.ccsemaDetentor],
-    ['Placa', m.placa], ['Motorista', m.motorista], ['Destino', m.destino], ['CC-SEMA do destino', m.destinoCcsema], ['Município do destino', m.destinoMunicipio], ['Romaneador', m.nome || m.login],
+    ['Placa', m.placa], ['Placa do reboque', m.veiculo?.placa2 || ''], ['Tipo de veículo', m.veiculo?.tipo || ''], ['Proprietário do veículo', m.veiculo?.proprietario || ''], ['CPF/CNPJ do proprietário', m.veiculo?.proprietarioDoc || ''],
+    ['Motorista', m.motorista], ['CPF do motorista', m.motoristaCpf || ''], ['Destino', m.destino], ['CNPJ/CPF do destino', m.cliente?.doc || ''], ['IE do destino', m.cliente?.ie || ''], ['CC-SEMA do destino', m.destinoCcsema],
+    ['Endereço do destino', m.cliente?.endereco || ''], ['Município do destino', m.destinoMunicipio], ['UF do destino', m.cliente?.uf || ''], ['LO do destino', m.cliente?.loNumero || ''],
+    ['Coordenadas do destino (lat, lon)', m.cliente?.lat != null ? `${(+m.cliente.lat).toFixed(6)}, ${(+m.cliente.lon).toFixed(6)}` : ''], ['Coordenadas da carga (lat, lon)', m.fotosCarga?.[0]?.gps ? `${m.fotosCarga[0].gps.lat.toFixed(6)}, ${m.fotosCarga[0].gps.lon.toFixed(6)}` : ''], ['Romaneador', m.nome || m.login],
     ['Toras', toras.length], ['Volume (m³)', +vol.toFixed(4)], ['Fórmula', P.formulaVolume === 'media4' ? 'Média dos 4 diâmetros' : 'Smalian'], [],
     ['Layout provisório: confira as colunas com o modelo de importação do SISFLORA 2.0 antes do primeiro lançamento.']];
   const esp = {}; toras.forEach(t => { const l = esp[t.codEsp] = esp[t.codEsp] || [t.codEsp, exNomeEsp(t.codEsp), especie(t.codEsp)?.cientifico || '', 0, 0]; l[3]++; l[4] += t.volume; });
@@ -374,9 +400,11 @@ function exImprimirRomaneio(m) {
   const { toras, linhas } = exLinhasRomaneio(m), vol = toras.reduce((s, t) => s + t.volume, 0), P = exP();
   const html = `<!DOCTYPE html><html lang="pt-BR"><meta charset="utf-8"><title>Romaneio ${m.numero}</title><style>body{font:12px system-ui;margin:16px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #999;padding:3px 4px}th{background:#eee}h1{font-size:18px}</style>
   <h1>Romaneio de carga nº ${m.numero}</h1><p>${esc(S.projeto.imovel)} · ${esc(S.projeto.municipio)} · AUTEX ${esc(P.autexNumero)}<br>Detentor ${esc(P.detentorNome || '')} · CPF/CNPJ ${esc(P.detentorDoc || '')} · IE ${esc(P.inscricaoEstadual || '')} · CC-SEMA ${esc(P.ccsemaDetentor || '')}<br>Data ${new Date(m.data).toLocaleString('pt-BR')} · Placa ${esc(m.placa)} · Motorista ${esc(m.motorista)}<br>
-  Destino ${esc(m.destino)} · CC-SEMA ${esc(m.destinoCcsema)} · ${esc(m.destinoMunicipio)}<br>Toras ${toras.length} · Volume ${br(vol, 4)} m³ · Romaneador ${esc(m.nome || m.login)}</p>
+  Destino ${esc(m.destino)} · CNPJ/CPF ${esc(m.cliente?.doc || '')} · IE ${esc(m.cliente?.ie || '')} · CC-SEMA ${esc(m.destinoCcsema)} · ${esc(m.destinoMunicipio)}${m.cliente?.uf ? '/' + esc(m.cliente.uf) : ''}<br>
+  Veículo ${esc(m.placa)}${m.veiculo?.placa2 ? ' + ' + esc(m.veiculo.placa2) : ''} · ${esc(m.veiculo?.tipo || '')} · Motorista ${esc(m.motorista)} CPF ${esc(m.motoristaCpf || '')}<br>Toras ${toras.length} · Volume ${br(vol, 4)} m³ · Romaneador ${esc(m.nome || m.login)}</p>
   <table><tr>${['Etiq.', 'Tora', 'Árvore', 'Espécie', 'D1', 'D2', 'D3', 'D4', 'C. flor.', 'C. com.', 'm³', 'Esplanada'].map(h => `<th>${h}</th>`).join('')}</tr>
   ${linhas.map(l => `<tr><td>${l[0]}</td><td>${esc(l[1])}</td><td>${l[2]}</td><td>${esc(l[8])}</td><td>${l[9]}</td><td>${l[10]}</td><td>${l[11]}</td><td>${l[12]}</td><td>${l[13]}</td><td>${l[14]}</td><td>${br(l[15], 4)}</td><td>${esc(l[16])}</td></tr>`).join('')}</table>
+  ${(m.fotosCarga || []).map(f => `<img src="${f.img}" style="width:48%;margin:8px 1% 0 0">`).join('')}
   <p style="margin-top:40px">______________________________ Romaneador &nbsp;&nbsp;&nbsp; ______________________________ Motorista</p></html>`;
   exImprimirHtml(html, nomeArq('Romaneio_' + String(m.numero).padStart(4, '0')) + '.html');
 }
@@ -615,7 +643,7 @@ async function exConsultarTora() {
 }
 
 // ---------- envio ao escritório (sem servidor: pacote por WhatsApp, e-mail ou cabo) ----------
-function exPendentes() { return [...(S.eventos || []), ...(S.toras || []), ...(S.romaneios || [])].filter(x => !x.enviado).length; }
+function exPendentes() { return [...(S.eventos || []), ...(S.toras || []), ...(S.romaneios || []), ...(S.clientes || []), ...(S.veiculos || [])].filter(x => !x.enviado).length; }
 function exAvisoRede() {
   const n = exPendentes(), b = $('#ex-rede'); if (!b) return;
   b.hidden = !(n && navigator.onLine); b.innerHTML = `Internet disponível: ${n} registro(s) da exploração para mandar ao escritório. <button class="link" id="ex-rede-ir">Enviar agora</button>`;
@@ -635,10 +663,10 @@ function exVistaEnvio() {
     ${admin ? `<h3>Mandar o projeto para a equipe</h3><p class="dica">Os celulares da exploração precisam das árvores do inventário, do mapa e da configuração (esplanadas, etiquetas). Mande o backup do projeto (aba Exportar) e o pacote do mapa, e um pacote com tudo da exploração para a equipe ver o que já foi feito.</p>` : ''}`);
   const gerar = async soNovos => {
     const sel = l => (l || []).filter(x => !soNovos || !x.enviado);
-    const pac = { tipo: 'florest-exploracao', versao: 1, data: new Date().toISOString(), de: S.usuario?.login, nome: S.usuario?.nome, imovel: S.projeto.imovel, eventos: sel(S.eventos), toras: sel(S.toras), romaneios: sel(S.romaneios), explo: admin ? exP() : undefined };
-    const total = pac.eventos.length + pac.toras.length + pac.romaneios.length; if (!total) return avisar('Nada novo para enviar.', 'erro');
+    const pac = { tipo: 'florest-exploracao', versao: 1, data: new Date().toISOString(), de: S.usuario?.login, nome: S.usuario?.nome, imovel: S.projeto.imovel, eventos: sel(S.eventos), toras: sel(S.toras), romaneios: sel(S.romaneios), clientes: sel(S.clientes), veiculos: sel(S.veiculos), explo: admin ? exP() : undefined };
+    const total = pac.eventos.length + pac.toras.length + pac.romaneios.length + pac.clientes.length + pac.veiculos.length; if (!total) return avisar('Nada novo para enviar.', 'erro');
     baixar(nomeArq('Exploracao_' + (S.usuario?.login || 'aparelho') + '_' + new Date().toTimeString().slice(0, 5).replace(':', 'h')) + '.json', JSON.stringify(pac), 'application/json');
-    for (const [loja, l] of [['exploracao', pac.eventos], ['toras', pac.toras], ['romaneios', pac.romaneios]]) for (const x of l) if (!x.enviado) { x.enviado = true; await DB.salvar(loja, x); }
+    for (const [loja, l] of [['exploracao', pac.eventos], ['toras', pac.toras], ['romaneios', pac.romaneios], ['clientes', pac.clientes], ['veiculos', pac.veiculos]]) for (const x of l) if (!x.enviado) { x.enviado = true; await DB.salvar(loja, x); }
     avisar(`${total} registro(s) no pacote.`); exVistaEnvio(); exAvisoRede();
   };
   $('#exe-enviar').onclick = () => gerar(true); $('#exe-tudo').onclick = () => gerar(false);
@@ -652,9 +680,10 @@ async function exReceberPacote(d) {
   if (d.tipo === 'florest-abertura') return abAplicarPacote(d);
   if (d.tipo !== 'florest-exploracao') throw new Error('Arquivo não é um pacote da exploração.');
   if (!S.eventos) await exCarregar();
+  await cadCarregar();
   let n = 0; const quando = x => x.alteradoEm || x.data || '';
-  for (const [loja, chave] of [['exploracao', 'eventos'], ['toras', 'toras'], ['romaneios', 'romaneios']]) {
-    const meus = S[chave === 'eventos' ? 'eventos' : chave];
+  for (const [loja, chave] of [['exploracao', 'eventos'], ['toras', 'toras'], ['romaneios', 'romaneios'], ['clientes', 'clientes'], ['veiculos', 'veiculos']]) {
+    const meus = S[chave];
     for (const x of d[chave] || []) {
       const i = meus.findIndex(y => y.id === x.id);
       if (i >= 0 && quando(meus[i]) >= quando(x)) continue;
@@ -665,5 +694,5 @@ async function exReceberPacote(d) {
   return `${n} registro(s) recebidos de ${d.nome || d.de || 'outro aparelho'}.`;
 }
 // para o backup geral do app
-async function exDadosBackup() { if (!S.eventos) await exCarregar(); return { exploracao: S.eventos, toras: S.toras, romaneios: S.romaneios }; }
-async function exImportarBackup(d) { if (d.exploracao || d.toras || d.romaneios) await exReceberPacote({ tipo: 'florest-exploracao', eventos: d.exploracao, toras: d.toras, romaneios: d.romaneios, nome: d.equipe }); }
+async function exDadosBackup() { if (!S.eventos) await exCarregar(); await cadCarregar(); return { exploracao: S.eventos, toras: S.toras, romaneios: S.romaneios, clientes: S.clientes, veiculos: S.veiculos }; }
+async function exImportarBackup(d) { if (d.exploracao || d.toras || d.romaneios || d.clientes || d.veiculos) await exReceberPacote({ tipo: 'florest-exploracao', eventos: d.exploracao, toras: d.toras, romaneios: d.romaneios, clientes: d.clientes, veiculos: d.veiculos, nome: d.equipe }); }
