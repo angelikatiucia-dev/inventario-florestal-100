@@ -1,0 +1,20 @@
+# App de coleta do Inventário Florestal 100%
+
+Versão 1 (19/12/2026). Segue a especificação aprovada da ficha de campo.
+
+## Abas
+- **Coleta**: ficha da árvore. Plaqueta sugerida em sequência, espécie, categoria, CAP, altura, fuste, sanidade, X e Y na faixa, GPS automático. Calcula DAP, AB, VCC e VSC na hora. Erros em vermelho bloqueiam; alertas em amarelo pedem confirmação.
+- **Árvores**: lista, totais por categoria, volume de corte, editar e apagar. Avisa plaquetas repetidas.
+- **Identificar**: identificação botânica assistida. "Ensinar o app" cadastra referências de espécies conhecidas (características de casca, tronco, exsudato, cheiro e folha + fotos). Na coleta, o botão "Não sei a espécie" abre a ficha de características e o app sugere as espécies mais parecidas. Se ninguém souber, a árvore fica "a confirmar" com fotos, e a RT confirma depois. Cada confirmação vira nova referência. O ArquivoInventario.csv só sai quando não há árvores a confirmar.
+- **Cubagem**: Huber em seções de 2 m sobre as árvores abatidas. FF por espécie e total, CV. Só libera aplicar o FF na próxima UPA com CV < 15%.
+- **Projeto**: imóvel, UPAs com FF, importação das faixas (CSV), lista de espécies (CSV), limites de alerta.
+- **Exportar**: ArquivoInventario.csv (padrão SEMA), Ficha de Campo, KML, Resumo por UT, Cubagem. Backup para juntar as equipes.
+
+## Arquivos CSV de entrada (separador ponto e vírgula)
+- Faixas: `UPA;UT;Faixa;E inicial;N inicial;Azimute;Comprimento`
+- Espécies: adicionadas pela busca na Tabela de Essências da SEMA (aba Projeto).
+
+## Observações
+- Espécies: Tabela de Essências da SEMA-MT (19.842 registros). A lista inicial do projeto traz as 80 essências usadas nos projetos aprovados. DMC padrão 50 cm, editável por espécie. Castanheira (Bertholletia) e seringueira (Hevea) já vêm como protegidas.
+- Os dados ficam no aparelho. Exporte o backup todo dia.
+- Para instalar no Android com GPS, o app precisa estar publicado num endereço https.

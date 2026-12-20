@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f5130">
+<title>Inventário 100%</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icone.svg">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header>Inventário Florestal 100%</header>
+<nav>
+  <button data-aba="coleta" class="ativo">Coleta</button>
+  <button data-aba="arvores">Árvores</button>
+  <button data-aba="identificar">Identificar</button>
+  <button data-aba="cubagem">Cubagem</button>
+  <button data-aba="projeto">Projeto</button>
+  <button data-aba="exportar">Exportar</button>
+</nav>
+<main>
+  <section class="aba" id="aba-coleta"></section>
+  <section class="aba" id="aba-arvores" hidden></section>
+  <section class="aba" id="aba-identificar" hidden></section>
+  <section class="aba" id="aba-cubagem" hidden></section>
+  <section class="aba" id="aba-projeto" hidden></section>
+  <section class="aba" id="aba-exportar" hidden></section>
+</main>
+<div id="toast" class="toast"></div>
+<script src="especies.js"></script>
+<script src="calc.js"></script>
+<script src="db.js"></script>
+<script src="botanica.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
