@@ -140,3 +140,5 @@ tr.selecionada td { background: #e3f0ff; }
 .nav-dist { font-size: 26px; font-weight: 700; } .m-nav .aviso { color: #1b1b1b; margin-top: 4px; }
 .ex-navegar { background: #0b6e8a; }
 .qr-digitar { display: flex; gap: 8px; padding: 0 10px 10px; background: #111; margin: 0; } .qr-digitar input { flex: 2; margin: 0; } .qr-digitar button { flex: 1; margin: 0; }
+.doc-campos th { width: 40%; text-align: left; font-weight: normal; color: #555; } .doc-campos .vazio { color: #b3261e; } .doc-preco { width: 90px; margin: 0; }
+.doc-texto { background: #f4f4f0; padding: 8px; border-radius: 6px; font-size: 14px; }

@@ -2,7 +2,7 @@
 // produção da equipe e monitoramento. Funciona sem internet: cada celular guarda os registros e manda o pacote ao escritório
 // quando tiver rede. Os cálculos ficam em exploracao-calc.js (EXP).
 
-const EX = { vista: null, busca: '', etapa: 'todas', perto: false, arvoreSel: null, repique: null, carga: null, de: '', ate: '' };
+const EX = { vista: null, busca: '', etapa: 'todas', perto: false, arvoreSel: null, repique: null, carga: null, doc: null, de: '', ate: '' };
 
 // ---------- dados ----------
 // completa os parâmetros que faltam sem trocar o objeto (as telas guardam referência a ele)
@@ -57,7 +57,7 @@ async function telaExploracao() {
     ${exFuncao() ? '' : '<div class="alerta">Seu usuário não tem função na exploração. Peça à administradora para definir (Projeto → Usuários).</div>'}
     <div id="ex-corpo"></div>`;
   $('#ex-consulta').onclick = exConsultarTora;
-  $('#aba-exploracao .ex-vistas').onclick = e => { const b = e.target.closest('[data-exv]'); if (!b) return; if (b.dataset.exv === 'mapa') return mostrarAba('mapa'); EX.vista = b.dataset.exv; telaExploracao(); };
+  $('#aba-exploracao .ex-vistas').onclick = e => { const b = e.target.closest('[data-exv]'); if (!b) return; if (b.dataset.exv === 'mapa') return mostrarAba('mapa'); EX.vista = b.dataset.exv; EX.doc = null; telaExploracao(); };
   ({ campo: exVistaCampo, repique: exVistaRepique, patios: exVistaPatios, romaneio: exVistaRomaneio, producao: exVistaProducao, monitor: exVistaMonitor, config: exVistaConfig, envio: exVistaEnvio, cadastros: cadTela, abertura: exVistaAbertura })[EX.vista]();
 }
 const exCorpo = html => { $('#ex-corpo').innerHTML = html; };
@@ -281,16 +281,18 @@ const exCarregadas = () => new Set((S.romaneios || []).filter(m => !m.anulado).f
 
 // ----- Romaneio de carga -----
 function exVistaRomaneio() {
+  if (EX.doc && !EX.carga) return docTela(EX.doc);
   const P = exP(), ativas = (S.toras || []).filter(t => !t.anulado), carregadas = exCarregadas(), C = EX.carga;
   if (!C) {
     const lista = [...(S.romaneios || [])].sort((a, b) => b.numero - a.numero);
     exCorpo(`<button class="principal" id="exm-novo">+ Novo romaneio (carregar caminhão)</button>
       <h3>Romaneios</h3>
-      <table class="lista"><tr><th>Nº</th><th>Data</th><th>Placa</th><th>Destino</th><th>Toras</th><th>m³</th><th></th></tr>
+      <table class="lista"><tr><th>Nº</th><th>Data</th><th>Placa</th><th>Destino</th><th>Toras</th><th>m³</th><th>NF · GF</th><th></th></tr>
       ${lista.map(m => { const v = m.toras.reduce((s, id) => s + (ativas.find(t => t.id === id)?.volume || 0), 0);
-        return `<tr class="${m.anulado ? 'inativo' : ''}"><td>${m.numero}</td><td>${new Date(m.data).toLocaleDateString('pt-BR')}</td><td>${esc(m.placa)}</td><td>${esc(m.destino)}</td><td>${m.toras.length}</td><td>${br(v, 2)}</td>
-        <td><button class="link" data-mxl="${m.id}">planilha</button> <button class="link" data-mimp="${m.id}">imprimir</button>${m.anulado ? ' (anulado)' : ''}</td></tr>`; }).join('')}</table>
-      <p class="dica">O romaneio sai pronto para o operador lançar no SISFLORA 2.0 e emitir a GF e a NF. A emissão é feita por ele, com o certificado digital.</p>`);
+        return `<tr class="${m.anulado ? 'inativo' : ''}"><td>${m.numero}</td><td>${new Date(m.data).toLocaleDateString('pt-BR')}</td><td>${esc(m.placa)}</td><td>${esc(m.destino)}</td><td>${m.toras.length}</td><td>${br(v, 2)}</td><td>${esc(m.doc?.nfNumero || '–')} · ${esc(m.doc?.gfNumero || '–')}</td>
+        <td>${m.anulado ? '' : `<button class="link" data-mdoc="${m.id}">GF/NF</button> `}<button class="link" data-mxl="${m.id}">planilha</button> <button class="link" data-mimp="${m.id}">imprimir</button>${m.anulado ? ' (anulado)' : ''}</td></tr>`; }).join('')}</table>
+      <p class="dica">O romaneio sai pronto para o operador lançar no SISFLORA 2.0. Em "GF/NF" o app monta o rascunho da NFA-e (Sefaz-MT) e da GF1 para conferência; a emissão é feita pelo operador, nos sites oficiais.</p>`);
+    $('#ex-corpo').querySelectorAll('[data-mdoc]').forEach(b => b.onclick = () => { EX.doc = b.dataset.mdoc; docTela(EX.doc); });
     $('#exm-novo').onclick = () => { EX.carga = { id: uid(), numero: Math.max(0, ...(S.romaneios || []).map(m => +m.numero || 0)) + 1, clienteId: '', veiculoId: '', placa: '', motorista: '', motoristaCpf: '', destino: '', destinoCcsema: '', destinoMunicipio: '', obs: '', fotosCarga: [], toras: [] }; exVistaRomaneio(); };
     $('#ex-corpo').querySelectorAll('[data-mxl]').forEach(b => b.onclick = () => exPlanilhaRomaneio(S.romaneios.find(m => m.id === b.dataset.mxl)));
     $('#ex-corpo').querySelectorAll('[data-mimp]').forEach(b => b.onclick = () => exImprimirRomaneio(S.romaneios.find(m => m.id === b.dataset.mimp)));
