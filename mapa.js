@@ -217,7 +217,7 @@ function telaMapa() {
   const el = $('#aba-mapa');
   if (!S.mapa) {
     el.innerHTML = `<p>Nenhum mapa carregado neste aparelho.</p><p class="dica">Carregue o pacote de mapa do projeto (arquivo .json gerado no escritório com a imagem, limites e faixas).</p>
-      <input type="file" id="m-pacote" accept=".json">`;
+      <input type="file" id="m-pacote">`;
     $('#m-pacote').onchange = importarPacoteMapa; return;
   }
   el.innerHTML = `

@@ -361,7 +361,7 @@ function telaProjeto() {
     <p class="dica">UPA única ou UPA 1: FF 0,7. Da UPA 2 em diante: FF da cubagem (aba Cubagem).</p>
     <h3>Mapa do projeto</h3>
     <p class="dica">${S.mapa ? `Carregado: ${esc(S.mapa.nome)}` : 'Nenhum mapa carregado.'} O pacote (.json) traz imagem, limites do imóvel, UPA, UT e faixas.</p>
-    <input type="file" id="p-mapa" accept=".json">
+    <input type="file" id="p-mapa">
     ${S.mapa ? `<div class="rotulo">Numerar as faixas do mapa</div>
     <label class="confirma"><input type="checkbox" id="p-ordinv"> Começar a numeração pelo outro lado</label>
     <label class="confirma"><input type="checkbox" id="p-iniinv"> X = 0 na outra ponta da picada</label>
@@ -517,7 +517,7 @@ function telaExportar() {
     <h3>Juntar dados das equipes</h3>
     <p class="dica">No fim do dia, cada celular exporta o backup e manda para o escritório (WhatsApp, e-mail ou cabo). No escritório, importe os backups de todas as equipes aqui.</p>
     <button class="grande" id="x-backup">Exportar backup deste aparelho</button>
-    <input type="file" id="x-importar" accept=".json">
+    <input type="file" id="x-importar">
     <label class="confirma"><input type="checkbox" id="x-subst"> Usar também a configuração do projeto do backup (faixas, espécies, UPAs)</label>
     <h3>Limpar aparelho</h3>
     <button class="perigo" id="x-limpar">Apagar todas as árvores deste aparelho</button>`;
