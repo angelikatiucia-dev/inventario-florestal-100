@@ -12,6 +12,18 @@
 const POS = (() => {
   // Espécies cuja ocorrência a CRF já pediu para comprovar (NP 165771 e 165782).
   const OCORRENCIA_QUESTIONADA = ['Cordia trichotoma', 'Nectandra lanceolata', 'Vantanea paniculata'];
+  // IN Ibama 28/2024 (espécies do Anexo II da CITES, bioma Amazônia): DMC e intensidade máxima por tipologia (arts. 3º a 5º).
+  const CITES = [
+    { genero: /^(Handroanthus|Tabebuia)\b/i, nome: 'Ipê (Handroanthus/Tabebuia)', dmc: { aberta: 60, densa: 70 }, intens: { aberta: 70, densa: 70 } },
+    { genero: /^Dipteryx\b/i, nome: 'Cumaru (Dipteryx)', dmc: { aberta: 60, densa: 80 }, intens: { aberta: 75, densa: 75 } },
+    { genero: /^Cedrela\b/i, nome: 'Cedro (Cedrela)', dmc: { aberta: 55, densa: 70 }, intens: { aberta: 70, densa: 50 } },
+  ];
+  // art. 24: proibidas de exploração
+  const CITES_PROIBIDAS = ['Cedrela fissilis', 'Dipteryx ferrea', 'Dipteryx micrantha', 'Dipteryx charapilla', 'Dipteryx rosea', 'Handroanthus obscurus', 'Handroanthus uleanus', 'Tabebuia fluviatilis', 'Tabebuia pilosa'];
+  const CITES_P = { retPct: 15, retPor100ha: 4, densMinPor100ha: 5, densDapMin: 20, exsicataPct: 3, exsicataMinUt: 4 }; // arts. 9º, 10 e 12
+  const citesDe = c => CITES.find(x => x.genero.test(String(c || '').trim()));
+  const citesProibida = c => CITES_PROIBIDAS.some(n => String(c || '').toLowerCase().startsWith(n.toLowerCase()));
+
   const ORDEM = ['Corte', 'Porta Sementes', 'Remanescente', 'Proibida de corte', 'Toco'];
   // Categorias que entram nos quadros de volume e área basal (o toco não tem volume em pé).
   const COM_VOLUME = ['Corte', 'Porta Sementes', 'Remanescente', 'Proibida de corte'];
@@ -24,7 +36,10 @@ const POS = (() => {
     residuoBase: 'vcc',   // volume que multiplica o 0,5 (os Anexos II aprovados usam o VCC de corte)
     infraMaxPct: 2,       // % da UPA (TR 02)
     psPct: 10, psPor100ha: 3, psPctVU: 15, psPor100haVU: 4, // CONAMA 406 / IN MMA 01/2015 (VU)
-    abundMinPor100ha: 3,  // CONAMA 406, art. 4º, III
+    abundMinPor100ha: 3,  // CONAMA 406, art. 4º, III: até 3 árv./100 ha acima do DMC = manter todas
+    raraPor100ha: 5,      // Decreto MT 1.313/2022, art. 37, §2º: menos de 5 árv./100 ha (todas as inventariadas) = rara, extração vedada
+    remPct: 10,           // Decreto MT 1.313/2022, art. 37, §1º: 10% de remanescentes por espécie
+    tipologia: 'aberta',  // IN Ibama 28/2024: 'aberta' (aberta, estacional, savana, campinarana) ou 'densa'
     dmcPadrao: 50,        // cm (CONAMA 406, art. 6º)
     dmmMenos: 15,         // DMM pelo menos 15 cm abaixo do DMC (TR 09)
     dapMinInventario: 25, // cm: DAP abaixo disso no IF 100% gera pedido de esclarecimento (NP: 3,82 a 8,9 cm)
@@ -121,6 +136,54 @@ const POS = (() => {
     return { p, ind, quadros, especies, verificacoes: verificar(arv, especies, quadros, ind, area, areasUt, p) };
   }
 
+  // Regras da IN Ibama 28/2024 para ipê, cumaru e cedro (obrigatórias nos POA autorizados a partir de 25/11/2025, art. 21)
+  function cites(arv, area, areasUt, p) {
+    const out = [], N = 'IN Ibama 28/2024', tip = p.tipologia === 'densa' ? 'densa' : 'aberta', C = CITES_P;
+    const add = (nivel, regra, detalhe, norma) => out.push({ nivel, regra, detalhe, norma: `${N}, ${norma}` });
+    const doGrupo = arv.filter(a => citesDe(a.cientifico));
+    if (!doGrupo.length) return out;
+    const prob = [...new Set(doGrupo.filter(a => a.categoria === 'Corte' && citesProibida(a.cientifico)).map(a => a.cientifico))];
+    add(prob.length ? 'erro' : 'ok', 'CITES: espécies proibidas', prob.length ? `Marcadas para corte e proibidas: ${prob.join('; ')}.` : 'Nenhuma espécie CITES proibida marcada para corte.', 'art. 24');
+    const semEsp = [...new Set(doGrupo.filter(a => a.categoria === 'Corte' && !/^\S+\s+[a-z]/.test(String(a.cientifico).trim())).map(a => a.nome))];
+    if (semEsp.length) add('erro', 'CITES: identificação só no gênero', `Identifique a espécie (não só o gênero): ${semEsp.join(', ')}.`, 'art. 29');
+    const porEsp = {};
+    for (const a of doGrupo) (porEsp[a.cientifico || a.nome] ||= []).push(a);
+    const dmc = [], intens = [], ret = [], dens = [], semUt = [];
+    for (const [esp, L] of Object.entries(porEsp)) {
+      const g = citesDe(esp), dmcE = g.dmc[tip], corte = L.filter(a => a.categoria === 'Corte');
+      if (!corte.length) continue;
+      const finos = corte.filter(a => a.dap > 0 && a.dap < dmcE); if (finos.length) dmc.push(`${esp}: ${finos.length} abaixo de ${dmcE} cm (ex.: nº ${finos.slice(0, 4).map(a => a.plaqueta).join(', ')})`);
+      const aptas = L.filter(a => a.dap >= dmcE && a.categoria !== 'Toco' && a.categoria !== 'Proibida de corte');
+      if (aptas.length && corte.length / aptas.length * 100 > g.intens[tip] + 1e-9) intens.push(`${esp}: ${corte.length} de ${aptas.length} aptas (${fmt(corte.length / aptas.length * 100, 1)}%; máx. ${g.intens[tip]}%)`);
+      // por UT: densidade mínima (DAP ≥ 20 cm), todas mantidas se ≤ 4/100 ha, senão 15% e 4/100 ha
+      const uts = [...new Set(L.map(a => a.ut))];
+      for (const ut of uts) {
+        const aU = +areasUt[ut] || (uts.length === 1 ? area : 0); if (!aU) { semUt.push(ut); continue; }
+        const LU = L.filter(a => a.ut === ut), cU = LU.filter(a => a.categoria === 'Corte').length; if (!cU) continue;
+        const d20 = LU.filter(a => a.dap >= C.densDapMin).length / aU * 100;
+        if (d20 < C.densMinPor100ha) { dens.push(`${esp} UT ${ut} (${fmt(d20, 2)}/100 ha)`); continue; }
+        const apt = LU.filter(a => a.dap >= dmcE && a.categoria !== 'Toco'), dAp = apt.length / aU * 100, mant = apt.length - cU;
+        const nec = dAp <= C.retPor100ha ? apt.length : Math.ceil(Math.max(apt.length * C.retPct / 100, aU * C.retPor100ha / 100));
+        if (mant < nec) ret.push(`${esp} UT ${ut} (mantidas ${mant} de ${nec}${dAp <= C.retPor100ha ? ', todas: até 4/100 ha' : ''})`);
+      }
+    }
+    add(dmc.length ? 'erro' : 'ok', `CITES: DMC (floresta ${tip})`, dmc.length ? dmc.join('; ') + '.' : `Corte de ipê, cumaru e cedro respeita o DMC da tipologia ${tip}.`, 'arts. 3º a 5º');
+    add(intens.length ? 'erro' : 'ok', 'CITES: intensidade por espécie', intens.length ? intens.join('; ') + '.' : 'Intensidade de corte das espécies CITES dentro do máximo.', 'arts. 3º a 5º e 7º');
+    add(dens.length ? 'erro' : 'ok', 'CITES: densidade mínima', dens.length ? `Menos de ${C.densMinPor100ha} árv./100 ha (DAP ≥ ${C.densDapMin} cm), corte vedado: ${dens.join('; ')}.` : `Densidade de ${C.densMinPor100ha} árv./100 ha atendida.`, 'art. 10');
+    add(ret.length ? 'erro' : 'ok', 'CITES: árvores mantidas por UT', ret.length ? `Manter ${C.retPct}% e ${C.retPor100ha} árv./100 ha por UT: ${ret.join('; ')}.` : `Mantidas ${C.retPct}% e ${C.retPor100ha} árv./100 ha por UT.`, 'art. 9º');
+    if (semUt.length) add('alerta', 'CITES: área das UT', `Informe a área das UT ${[...new Set(semUt)].join(', ')} para conferir a retenção por UT.`, 'art. 9º');
+    const nCorte = doGrupo.filter(a => a.categoria === 'Corte'), utsC = [...new Set(nCorte.map(a => a.ut))];
+    if (nCorte.length) add('alerta', 'CITES: exsicatas', `Coletar material botânico de ${exsicatasCites(arv).total} árvore(s) de corte (${C.exsicataPct}% e no mínimo ${C.exsicataMinUt} por UT, em ${utsC.length} UT) e depositar em herbário da Rede Brasileira de Herbários. A lista sai na relação de exsicatas.`, 'art. 12');
+    return out;
+  }
+  // amostras de exsicata exigidas por UT: 3% das árvores selecionadas para corte, no mínimo 4 por UT
+  function exsicatasCites(arv) {
+    const corte = arv.filter(a => a.categoria === 'Corte' && citesDe(a.cientifico)), porUt = {};
+    for (const a of corte) (porUt[a.ut] ||= []).push(a);
+    const uts = Object.entries(porUt).map(([ut, L]) => ({ ut, n: Math.min(L.length, Math.max(CITES_P.exsicataMinUt, Math.ceil(L.length * CITES_P.exsicataPct / 100))), arvores: L }));
+    return { uts, total: uts.reduce((s, u) => s + u.n, 0) };
+  }
+
   function verificar(arv, especies, q, ind, area, areasUt, p) {
     const v = [];
     const add = (nivel, regra, detalhe, norma) => v.push({ nivel, regra, detalhe, norma });
@@ -154,7 +217,7 @@ const POS = (() => {
 
     // porta-sementes e abundância por espécie (na UPA)
     if (area > 0) {
-      const falta = [], rara = [];
+      const falta = [], rara = [], faltaRem = [];
       for (const e of especies) {
         const corte = e.cat.Corte?.n || 0, ps = e.cat['Porta Sementes']?.n || 0; if (!corte) continue;
         const vu = arv.some(a => a.nome === e.nome && a.vulneravel);
@@ -162,10 +225,15 @@ const POS = (() => {
         const nec = Math.ceil(Math.max((corte + ps) * pct / 100, area * por100 / 100));
         if (ps < nec) falta.push(`${e.nome} (${ps} de ${nec})`);
         const aptas = arv.filter(a => a.nome === e.nome && a.dap >= (+a.dmc || p.dmcPadrao)).length;
-        if (aptas / area * 100 <= p.abundMinPor100ha) rara.push(`${e.nome} (${fmt(aptas / area * 100, 2)}/100 ha)`);
+        const todas = arv.filter(a => a.nome === e.nome && a.categoria !== 'Toco').length;
+        if (aptas / area * 100 <= p.abundMinPor100ha) rara.push(`${e.nome} (${fmt(aptas / area * 100, 2)}/100 ha acima do DMC)`);
+        else if (todas / area * 100 < p.raraPor100ha) rara.push(`${e.nome} (${fmt(todas / area * 100, 2)}/100 ha no total)`);
+        const rem = e.cat.Remanescente?.n || 0, necRem = Math.ceil((corte + ps + rem) * p.remPct / 100);
+        if (rem < necRem) faltaRem.push(`${e.nome} (${rem} de ${necRem})`);
       }
       add(falta.length ? 'erro' : 'ok', 'Porta-sementes por espécie', falta.length ? `Faltam porta-sementes: ${falta.slice(0, 12).join('; ')}${falta.length > 12 ? '…' : ''}.` : `Todas as espécies de corte mantêm ${p.psPct}% e ${p.psPor100ha} árv./100 ha.`, 'CONAMA 406/2009, art. 4º, II');
-      add(rara.length ? 'erro' : 'ok', 'Espécies raras com corte', rara.length ? `Espécies com até ${p.abundMinPor100ha} árv./100 ha acima do DMC e marcadas para corte: ${rara.slice(0, 12).join('; ')}.` : `Nenhuma espécie de corte com abundância de até ${p.abundMinPor100ha} árv./100 ha.`, 'CONAMA 406/2009, art. 4º, III');
+      add(rara.length ? 'erro' : 'ok', 'Espécies raras com corte', rara.length ? `Espécies raras marcadas para corte (até ${p.abundMinPor100ha} árv./100 ha acima do DMC ou menos de ${p.raraPor100ha} árv./100 ha no total): ${rara.slice(0, 12).join('; ')}.` : `Nenhuma espécie de corte com até ${p.abundMinPor100ha} árv./100 ha acima do DMC nem com menos de ${p.raraPor100ha} árv./100 ha no total.`, 'Decreto MT 1.313/2022, art. 37, §2º; CONAMA 406/2009, art. 4º, III');
+      add(faltaRem.length ? 'erro' : 'ok', 'Remanescentes por espécie', faltaRem.length ? `Faltam ${p.remPct}% de remanescentes: ${faltaRem.slice(0, 12).join('; ')}${faltaRem.length > 12 ? '…' : ''}.` : `Todas as espécies de corte mantêm ${p.remPct}% de remanescentes.`, 'Decreto MT 1.313/2022, art. 37, §1º');
     }
 
     // espécies vulneráveis com corte: regra própria de porta-sementes
@@ -173,6 +241,9 @@ const POS = (() => {
     if (vuCorte.length) { const f = vuCorte.filter(x => !x.ok);
       add(f.length ? 'erro' : 'alerta', 'Espécies vulneráveis (VU)', f.length ? `Vulneráveis sem porta-sementes suficientes (${p.psPctVU}% e ${p.psPor100haVU} árv./100 ha): ${f.map(x => `${x.nome} (${x.ps} de ${x.exigidos})`).join('; ')}.` : `${vuCorte.length} espécie(s) vulnerável(is) com corte e porta-sementes suficientes: ${vuCorte.map(x => x.nome).join(', ')}. Vão no quadro de vulneráveis e na relação de exsicatas.`, 'Portaria MMA 148/2022; IN MMA 01/2015');
     }
+
+    // espécies CITES (IN Ibama 28/2024)
+    for (const x of cites(arv, area, areasUt, p)) add(x.nivel, x.regra, x.detalhe, x.norma);
 
     // porta-sementes com DAP abaixo de 50 cm (Decreto 1.313/2022, art. 37, II)
     const psFino = arv.filter(a => a.categoria === 'Porta Sementes' && a.dap > 0 && a.dap < p.psDapMin);
@@ -246,7 +317,7 @@ const POS = (() => {
   const lista = l => l.slice(0, 8).map(a => a.plaqueta).join(', ');
   const fmt = (v, casas = 2) => v == null || !isFinite(v) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
 
-  return { OCORRENCIA_QUESTIONADA, ORDEM, COM_VOLUME, PARAMS, processar, infraestrutura, lerArquivoInventario, gmsParaDec, cientificoIncompleto, fmt, soma };
+  return { CITES, CITES_PROIBIDAS, CITES_P, citesDe, citesProibida, exsicatasCites, OCORRENCIA_QUESTIONADA, ORDEM, COM_VOLUME, PARAMS, processar, infraestrutura, lerArquivoInventario, gmsParaDec, cientificoIncompleto, fmt, soma };
 })();
 
 if (typeof module !== 'undefined') module.exports = POS;

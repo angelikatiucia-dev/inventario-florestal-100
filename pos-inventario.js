@@ -212,6 +212,7 @@ async function telaPosInventario() {
       <label>Área líquida da UPA (ha)<input id="pi-area" type="number" step="0.0001" value="${piArea(PI_.upa) || ''}"></label>
       <label>Ciclo de corte (anos)<input data-pp="ciclo" type="number" value="${R.p.ciclo}"></label>
       <label>Fator de forma<input value="${br(piFf(PI_.upa))}" disabled></label>
+      <label>Tipologia (ipê, cumaru e cedro)<select id="pi-tipologia"><option value="aberta" ${R.p.tipologia !== 'densa' ? 'selected' : ''}>Aberta, estacional, savana ou campinarana</option><option value="densa" ${R.p.tipologia === 'densa' ? 'selected' : ''}>Ombrófila densa</option></select></label>
     </div>
     ${R.quadros.uts.length > 1 ? `<div class="rotulo">Área de efetiva exploração por UT (ha), para conferir a intensidade em cada UT</div>
       <div class="linha3">${R.quadros.uts.map(u => `<label>UT ${u}<input data-ut="${u}" type="number" step="0.0001" value="${areasUt[u] ?? ''}"></label>`).join('')}</div>` : ''}
@@ -285,6 +286,7 @@ async function telaPosInventario() {
     let u = upa(PI_.upa); if (!u) { u = { num: PI_.upa, ano: new Date().getFullYear(), areaHa: 0, ff: 0.7 }; P.upas.push(u); }
     u.areaHa = num(e.target.value) || 0; await salvarProjeto(); telaPosInventario();
   };
+  $('#pi-tipologia').onchange = async e => { P.posParams = { ...(P.posParams || {}), tipologia: e.target.value }; await salvarProjeto(); telaPosInventario(); };
   el.querySelectorAll('[data-pp]').forEach(i => i.onchange = async () => { P.posParams = { ...(P.posParams || {}), [i.dataset.pp]: num(i.value) }; await salvarProjeto(); telaPosInventario(); });
   el.querySelectorAll('[data-ut]').forEach(i => i.onchange = async () => {
     P.posAreasUt = P.posAreasUt || {}; P.posAreasUt[PI_.upa] = { ...(P.posAreasUt[PI_.upa] || {}), [i.dataset.ut]: num(i.value) };
@@ -419,13 +421,21 @@ function listaExsicatas(R) {
     if (a.pendente) add(a.nome, a.cientifico, 'identificação pendente no app');
   }
   for (const x of motivos.values()) x.arv = R.lista.filter(a => a.nome === x.nome).sort((a, b) => (b.categoria === 'Corte') - (a.categoria === 'Corte')).slice(0, 3);
-  return [...motivos.values()];
+  // CITES (IN Ibama 28/2024, art. 12): 3% das árvores de corte, no mínimo 4 por UT, espalhadas na UT
+  const cites = [];
+  for (const u of POS.exsicatasCites(R.lista).uts) {
+    const passo = u.arvores.length / u.n, escolhidas = Array.from({ length: u.n }, (_, i) => u.arvores[Math.floor(i * passo)]);
+    const porEsp = {}; for (const a of escolhidas) (porEsp[a.cientifico || a.nome] ||= []).push(a);
+    for (const L of Object.values(porEsp)) cites.push({ nome: `${L[0].nome} · UT ${u.ut}`, cientifico: L[0].cientifico, motivos: new Set([`CITES: amostra obrigatória (${L.length} árv.; IN Ibama 28/2024, art. 12)`]), arv: L });
+  }
+  return [...cites, ...motivos.values()];
 }
 function docExsicatas(R) {
   const L = listaExsicatas(R), gms = v => v == null ? '' : CALC.gms(v);
   return DOCX.documento([
     { p: 'RELAÇÃO DE MATERIAL BOTÂNICO (EXSICATAS) PARA HERBÁRIO', negrito: true, centro: true },
     { p: `${poaValor('imovel') || S.projeto.imovel || ''} · UPA ${R.upa}`, centro: true },
+    { p: 'Espécies CITES (ipê, cumaru e cedro): coletar exsicatas férteis ou material equivalente de 3% das árvores selecionadas para corte, no mínimo 4 por UT, e depositar em herbário da Rede Brasileira de Herbários (IN Ibama 28/2024, art. 12).', justificar: true },
     { p: 'Coletar ramos férteis (flor ou fruto) ou, na falta, ramos estéreis com folhas e casca de cada espécie abaixo, das árvores indicadas, prensar e enviar ao herbário para confirmar a identificação. O número do tombo vai na resposta à SEMA.', justificar: true },
     L.length ? { tabela: [['Espécie', 'Nome científico', 'Motivo', 'Árvores para coleta (nº, categoria, coordenada)', 'Nº do tombo'],
       ...L.map(x => [x.nome, x.cientifico || '[[PREENCHER]]', [...x.motivos].join('; '), x.arv.map(a => `nº ${a.plaqueta} (${a.categoria}${a.lat != null ? `, ${gms(a.lat)} ${gms(a.lon)}` : ''})`).join('\n'), '[[PREENCHER]]'])],
