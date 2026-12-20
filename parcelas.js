@@ -1,0 +1,298 @@
+// Parcelas: permanentes (PMFS — 1 a cada 200 ha, TR 02 item 4) e amostrais para lenha
+// (PEF — erro de até 10% a 95% de probabilidade, TR 03 item 2.6 e TR 12 item 3.2).
+
+const TIPOS_PROJETO = {
+  PMFS: { nome: 'PMFS — Plano de Manejo Florestal Sustentável', tipoParcela: 'permanente' },
+  PEF: { nome: 'PEF — Plano de Exploração Florestal', tipoParcela: 'amostral' },
+};
+
+const PARCELA_PADRAO = () => ({
+  tipoProjeto: 'PMFS', areaPlano: 0,          // AMF (PMFS) ou área do PEF (ha)
+  haPorParcela: 200,                          // PMFS: 1 parcela permanente a cada 200 ha (mínimo 1)
+  parcelaLarg: 10, parcelaComp: 250,          // 10 x 250 m (ou 50 x 50 / 10 x 100 no PEF)
+  capMinParcela: 31.4,                        // PMFS: DAP >= 10 cm; PEF: DAP >= 15 cm (CAP 47,1)
+  ffParcela: 0.7, cascaParcela: 10, fatorSt: 1.3, erroMax: 10, volEstat: 'vcc', maxNaoIdent: 20,
+});
+
+// t de Student bicaudal, 95%
+const T95 = [12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.160, 2.145, 2.131, 2.120, 2.110, 2.101, 2.093, 2.086, 2.080, 2.074, 2.069, 2.064, 2.060, 2.056, 2.052, 2.048, 2.045, 2.042];
+function t95(gl) {
+  if (gl < 1) return NaN;
+  if (gl <= 30) return T95[gl - 1];
+  const z = 1.959964, z3 = z ** 3, z5 = z ** 5, z7 = z ** 7;
+  return z + (z3 + z) / (4 * gl) + (5 * z5 + 16 * z3 + 3 * z) / (96 * gl ** 2) + (3 * z7 + 19 * z5 + 17 * z3 - 15 * z) / (384 * gl ** 3);
+}
+
+// Amostragem casual simples. vols = volume (m³) de cada parcela.
+function estatisticaAmostral(vols, areaParcelaHa, areaTotalHa, erroMax = 10, fatorSt = 1.3) {
+  const n = vols.length;
+  if (n < 2 || !areaParcelaHa) return { n, ok: false };
+  const y = vols.map(v => v / areaParcelaHa);                     // m³/ha
+  const media = y.reduce((s, v) => s + v, 0) / n;
+  const variancia = y.reduce((s, v) => s + (v - media) ** 2, 0) / (n - 1);
+  const dp = Math.sqrt(variancia), cv = media ? dp / media * 100 : 0;
+  const N = areaTotalHa > 0 ? areaTotalHa / areaParcelaHa : Infinity;
+  const f = n / N, finita = (1 - f) < 0.98;                       // população finita se 1 - f < 0,98
+  const erroPadrao = dp / Math.sqrt(n) * (finita ? Math.sqrt(1 - f) : 1);
+  const t = t95(n - 1), erroAbs = t * erroPadrao, erroRel = media ? erroAbs / media * 100 : Infinity;
+  // intensidade necessária: menor n em que t(n-1)²·CV² / (E² + t²·CV²/N) <= n
+  let nNec = 2;
+  for (; nNec < 100000; nNec++) {
+    const tt = t95(nNec - 1), a = tt * tt * cv * cv;
+    if ((finita ? a / (erroMax * erroMax + a / N) : a / (erroMax * erroMax)) <= nNec) break;
+  }
+  return {
+    ok: true, n, N, f, finita, media, variancia, dp, cv, t, erroPadrao, erroAbs, erroRel,
+    icMin: media - erroAbs, icMax: media + erroAbs,
+    total: areaTotalHa ? media * areaTotalHa : null, totalMin: areaTotalHa ? (media - erroAbs) * areaTotalHa : null, totalMax: areaTotalHa ? (media + erroAbs) * areaTotalHa : null,
+    mediaSt: media * fatorSt, totalSt: areaTotalHa ? media * areaTotalHa * fatorSt : null,
+    atende: erroRel <= erroMax, nNecessario: nNec, faltam: Math.max(0, nNec - n),
+  };
+}
+
+function parcelasNecessarias(P) {
+  if (P.tipoProjeto !== 'PMFS') return null;
+  return Math.max(1, Math.ceil((+P.areaPlano || 0) / (+P.haPorParcela || 200)));
+}
+
+function volumeAmostra(a, P) {
+  const dap = CALC.dap(a.cap), ab = CALC.ab(dap), vcc = ab * (a.altura || 0) * (+P.ffParcela || 0.7);
+  return { dap, ab, vcc, vsc: vcc * (1 - (+P.cascaParcela || 0) / 100) };
+}
+
+function resumoParcela(p, P) {
+  const arv = S.amostras.filter(a => a.parcelaId === p.id && (a.medicao || 1) === (p.medicaoAtual || 1));
+  const v = arv.map(a => volumeAmostra(a, P));
+  const soma = k => v.reduce((s, x) => s + x[k], 0);
+  return { arv, n: arv.length, ab: soma('ab'), vcc: soma('vcc'), vsc: soma('vsc'), areaHa: (p.largura * p.comprimento) / 10000 };
+}
+
+function estatisticaProjeto() {
+  const P = S.projeto;
+  const ps = S.parcelas.filter(p => p.tipo === 'amostral');
+  const vols = ps.map(p => resumoParcela(p, P)[P.volEstat || 'vcc']);
+  const areaP = (+P.parcelaLarg * +P.parcelaComp) / 10000;
+  return estatisticaAmostral(vols, areaP, +P.areaPlano, +P.erroMax || 10, +P.fatorSt || 1.3);
+}
+
+// ---------- tela ----------
+function telaParcelas() {
+  const P = S.projeto, el = $('#aba-parcelas');
+  const p = S.parcelas.find(x => x.id === S.parcelaAtual);
+  if (p) return telaParcelaDetalhe(p);
+  const pmfs = P.tipoProjeto === 'PMFS', nec = parcelasNecessarias(P);
+  const lista = [...S.parcelas].sort((a, b) => a.numero - b.numero);
+  const proximo = lista.reduce((m, x) => Math.max(m, x.numero), 0) + 1;
+  let estat = '';
+  if (!pmfs) {
+    const e = estatisticaProjeto();
+    estat = e.ok ? `<h3>Estatística (lenha, ${P.volEstat === 'vsc' ? 'VSC' : 'VCC'})</h3>
+      <table class="lista"><tbody>
+      <tr><td>Parcelas medidas (n)</td><td>${e.n}</td></tr>
+      <tr><td>Média</td><td>${br(e.media, 3)} m³/ha · ${br(e.mediaSt, 3)} st/ha</td></tr>
+      <tr><td>Variância · desvio-padrão</td><td>${br(e.variancia, 3)} · ${br(e.dp, 3)}</td></tr>
+      <tr><td>Coeficiente de variação</td><td>${br(e.cv, 2)}%</td></tr>
+      <tr><td>t de Student (95%, ${e.n - 1} gl)</td><td>${br(e.t, 3)}</td></tr>
+      <tr><td>Erro-padrão da média</td><td>${br(e.erroPadrao, 3)} m³/ha ${e.finita ? '(pop. finita)' : ''}</td></tr>
+      <tr><td>Erro de amostragem</td><td class="${e.atende ? 'bom' : 'ruim'}"><b>${br(e.erroRel, 2)}%</b> (${br(e.erroAbs, 3)} m³/ha) — limite ${P.erroMax}%</td></tr>
+      <tr><td>Intervalo de confiança (ha)</td><td>${br(e.icMin, 3)} a ${br(e.icMax, 3)} m³/ha</td></tr>
+      ${e.total != null ? `<tr><td>Volume total (${br(+P.areaPlano, 2)} ha)</td><td>${br(e.total, 2)} m³ · ${br(e.totalSt, 2)} st<br><small>IC ${br(e.totalMin, 2)} a ${br(e.totalMax, 2)} m³</small></td></tr>` : ''}
+      <tr><td>Parcelas necessárias</td><td class="${e.atende ? 'bom' : 'ruim'}">${e.nNecessario}${e.faltam ? ` (faltam ${e.faltam})` : ' ✓'}</td></tr>
+      </tbody></table>
+      ${!e.atende ? `<div class="erro">Erro acima de ${P.erroMax}%: instale mais ${e.faltam} parcela(s) (TR 03, item 2.6).</div>` : '<div class="aviso">Erro dentro do limite de 10% a 95% de probabilidade.</div>'}
+      ${naoIdentHtml()}`
+      : `<p class="dica">A estatística aparece com 2 parcelas ou mais.</p>`;
+  }
+  el.innerHTML = `
+    <div class="aviso">${esc(TIPOS_PROJETO[P.tipoProjeto]?.nome || '')} · ${br(+P.areaPlano || 0, 2)} ha
+      ${pmfs ? `<br>Parcelas permanentes: <b class="${lista.length >= nec ? 'bom' : 'ruim'}">${lista.filter(x => x.tipo === 'permanente').length} de ${nec}</b> (1 a cada ${P.haPorParcela} ha, mínimo 1)` : `<br>Parcelas amostrais para lenha, DAP ≥ ${br(P.capMinParcela / Math.PI, 0)} cm`}
+      ${!+P.areaPlano && S.usuario?.papel === 'admin' ? '<br><small>Informe a área na aba Projeto.</small>' : ''}</div>
+    ${estat}
+    <h3>Parcelas</h3>
+    <table class="lista"><thead><tr><th>Nº</th><th>UT</th><th>Árv.</th><th>${pmfs ? 'AB m²' : 'VCC m³'}</th><th>GPS</th></tr></thead><tbody>
+    ${lista.map(x => { const r = resumoParcela(x, P); return `<tr data-abrir="${x.id}" class="clicavel"><td><b>${x.numero}</b></td><td>${esc(x.ut ?? '')}</td><td>${r.n}</td><td>${pmfs ? br(r.ab, 3) : br(r.vcc, 3)}</td><td>${x.ini && x.fim ? '✓' : x.ini ? 'início' : '—'}</td></tr>`; }).join('')}
+    </tbody></table>
+    <h3>Nova parcela</h3>
+    <div class="linha3"><label>Número<input id="pp-num" type="number" inputmode="numeric" value="${proximo}"></label>
+    <label>UPA<input id="pp-upa" type="number" inputmode="numeric" value="${S.sessao.upa}"></label>
+    <label>UT<input id="pp-ut" type="number" inputmode="numeric" value="${S.sessao.ut}"></label></div>
+    <div class="linha2"><label>Largura (m)<input id="pp-larg" type="number" value="${P.parcelaLarg}"></label>
+    <label>Comprimento (m)<input id="pp-comp" type="number" value="${P.parcelaComp}"></label></div>
+    <button class="principal" id="pp-criar">Criar parcela ${proximo}</button>`;
+  document.querySelectorAll('[data-abrir]').forEach(tr => tr.onclick = () => { S.parcelaAtual = tr.dataset.abrir; telaParcelas(); });
+  $('#pp-criar').onclick = async () => {
+    const numero = num($('#pp-num').value);
+    if (!numero) return avisar('Informe o número da parcela.', 'erro');
+    if (S.parcelas.some(x => x.numero === numero)) return avisar(`A parcela ${numero} já existe.`, 'erro');
+    const nova = { id: uid(), numero, tipo: TIPOS_PROJETO[P.tipoProjeto].tipoParcela, upa: num($('#pp-upa').value), ut: num($('#pp-ut').value),
+      largura: num($('#pp-larg').value) || 10, comprimento: num($('#pp-comp').value) || 250, ini: null, fim: null, medicaoAtual: 1,
+      medicoes: [{ n: 1, data: new Date().toISOString().slice(0, 10), fase: P.tipoProjeto === 'PMFS' ? 'Antes da exploração' : 'Inventário' }],
+      coletor: S.usuario?.login, criadoEm: new Date().toISOString() };
+    if (nova.largura * nova.comprimento < 2500 && P.tipoProjeto === 'PMFS') avisar('Atenção: parcela permanente precisa de no mínimo 0,25 ha (TR 02, 4.6).', 'erro');
+    await DB.salvar('parcelas', nova); S.parcelas.push(nova); S.parcelaAtual = nova.id; telaParcelas();
+  };
+}
+
+function naoIdentHtml() {
+  const P = S.projeto, todas = S.amostras.filter(a => S.parcelas.find(p => p.id === a.parcelaId)?.tipo === 'amostral');
+  if (!todas.length) return '';
+  const ni = todas.filter(a => !a.codEsp).length, pct = ni / todas.length * 100;
+  return pct > (+P.maxNaoIdent || 20) ? `<div class="erro">${br(pct, 1)}% dos indivíduos sem identificação (máximo ${P.maxNaoIdent}%, TR 03 2.6.2 m).</div>`
+    : `<p class="dica">Não identificados: ${br(pct, 1)}% (máximo ${P.maxNaoIdent}%).</p>`;
+}
+
+function telaParcelaDetalhe(p) {
+  const P = S.projeto, el = $('#aba-parcelas'), pmfs = p.tipo === 'permanente';
+  const r = resumoParcela(p, P), med = p.medicaoAtual || 1;
+  const prox = r.arv.reduce((m, a) => Math.max(m, +a.plaqueta || 0), 0) + 1;
+  const ed = S.amostraEditando;
+  const opcoesEsp = S.projeto.especies.map(e => `<option value="${esc(rotuloEsp(e))}">`).join('');
+  const pt = q => q ? `${gmsSimlam(q.lat, 'lat')} ${gmsSimlam(q.lon, 'lon')} <small>±${Math.round(q.prec)} m</small>` : '<i>não marcado</i>';
+  el.innerHTML = `
+    <button class="link" id="pd-voltar">← todas as parcelas</button>
+    <h3>Parcela ${p.numero} · ${pmfs ? 'permanente' : 'amostral (lenha)'}</h3>
+    <div class="calc">UPA ${esc(p.upa ?? '')} · UT ${esc(p.ut ?? '')} · ${p.largura} × ${p.comprimento} m (${br(r.areaHa, 4)} ha)<br>
+      ${r.n} árvores · AB ${br(r.ab, 3)} m² · VCC ${br(r.vcc, 3)} m³ · VSC ${br(r.vsc, 3)} m³ · ${br(r.vcc / r.areaHa, 2)} m³/ha${pmfs ? '' : ` · ${br(r.vcc / r.areaHa * P.fatorSt, 2)} st/ha`}</div>
+    <div class="linha2"><div><div class="rotulo">Início</div>${pt(p.ini)}<br><button id="pd-ini">📍 Marcar início no GPS</button></div>
+    <div><div class="rotulo">Fim</div>${pt(p.fim)}<br><button id="pd-fim">📍 Marcar fim no GPS</button></div></div>
+    <div class="gps" id="pd-gps"></div>
+    ${pmfs ? `<div class="linha2"><label>Medição<select id="pd-med">${(p.medicoes || []).map(m => `<option value="${m.n}" ${m.n === med ? 'selected' : ''}>${m.n}ª — ${esc(m.fase)} (${esc(m.data)})</option>`).join('')}</select></label>
+      <button id="pd-novamed">+ Nova medição</button></div>
+      <p class="dica">1ª antes da exploração, 2ª logo após, 3ª três anos depois e depois a cada 5 anos (TR 02, 4.8).</p>` : ''}
+    <h3>${ed ? `Editando árvore ${ed.plaqueta}` : 'Árvore da parcela'}</h3>
+    <div class="linha2"><label>Nº na parcela<input id="pa-plaq" type="number" inputmode="numeric" value="${ed ? ed.plaqueta : prox}"></label>
+    ${pmfs ? `<label>Plaqueta do IF 100% (se tiver)<input id="pa-plaqif" type="number" inputmode="numeric" value="${ed?.plaquetaIf ?? ''}"></label>` : `<label>Subparcela<input id="pa-sub" type="number" inputmode="numeric" value="${ed?.sub ?? ''}"></label>`}</div>
+    <label>Espécie<input id="pa-esp" list="lista-esp-p" autocomplete="off" placeholder="em branco = não identificada" value="${ed && especie(ed.codEsp) ? esc(rotuloEsp(especie(ed.codEsp))) : ''}"></label>
+    <datalist id="lista-esp-p">${opcoesEsp}</datalist>
+    <div class="linha2"><label>CAP (cm)<input id="pa-cap" type="number" inputmode="decimal" value="${ed?.cap ?? ''}"></label>
+    <label>Altura (m)<input id="pa-alt" type="number" inputmode="decimal" value="${ed?.altura ?? ''}"></label></div>
+    ${pmfs ? `<div class="rotulo">Sanidade</div><div class="botoes" id="pa-sf">${[[1, 'Sadia'], [2, 'Doente'], [3, 'Muito doente'], [9, 'Morta']].map(([v, t]) => `<button data-v="${v}" class="${(ed?.sf ?? 1) == v ? 'sel' : ''}">${t}</button>`).join('')}</div>` : ''}
+    <label>Observação<input id="pa-obs" value="${esc(ed?.obs ?? '')}"></label>
+    <div id="pa-res" class="resultado"></div>
+    <button class="principal" id="pa-salvar">${ed ? 'Salvar alterações' : 'Salvar árvore na parcela'}</button>
+    ${ed ? '<button class="link" id="pa-cancelar">cancelar edição</button>' : ''}
+    <h3>Árvores (${r.n})</h3>
+    <table class="lista"><thead><tr><th>Nº</th><th>Espécie</th><th>CAP</th><th>H</th><th>VCC</th><th></th></tr></thead><tbody>
+    ${[...r.arv].sort((a, b) => a.plaqueta - b.plaqueta).map(a => `<tr><td>${a.plaqueta}</td><td>${esc(especie(a.codEsp)?.nome || 'não identificada')}</td><td>${br(a.cap)}</td><td>${br(a.altura)}</td><td>${br(volumeAmostra(a, P).vcc, 4)}</td>
+      <td><button class="link" data-edam="${a.id}">editar</button> <button class="link perigo" data-delam="${a.id}">x</button></td></tr>`).join('')}
+    </tbody></table>
+    ${S.usuario?.papel === 'admin' ? `<button class="perigo" id="pd-apagar">Apagar parcela ${p.numero}</button>` : ''}`;
+
+  const atual = () => {
+    const cap = num($('#pa-cap').value), alt = num($('#pa-alt').value), msgs = [];
+    if (cap != null && cap < P.capMinParcela) msgs.push(`<div class="erro">CAP abaixo do mínimo de inclusão (${br(P.capMinParcela, 1)} cm = DAP ${br(P.capMinParcela / Math.PI, 0)} cm).</div>`);
+    if (cap != null && cap > P.capMax) msgs.push(`<div class="alerta">CAP acima de ${P.capMax} cm. Confira.</div>`);
+    if (alt != null && (alt < 2 || alt > 40)) msgs.push('<div class="alerta">Altura fora de 2 a 40 m. Confira.</div>');
+    const v = cap && alt ? volumeAmostra({ cap, altura: alt }, P) : null;
+    $('#pa-res').innerHTML = (v ? `<div class="calc">DAP ${br(v.dap, 1)} cm · VCC ${br(v.vcc, 4)} m³ · VSC ${br(v.vsc, 4)} m³</div>` : '') + msgs.join('');
+  };
+  ['#pa-cap', '#pa-alt'].forEach(s => $(s).oninput = atual); atual();
+  if ($('#pa-sf')) $('#pa-sf').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; document.querySelectorAll('#pa-sf button').forEach(x => x.classList.toggle('sel', x === b)); };
+  $('#pd-voltar').onclick = () => { S.parcelaAtual = null; S.amostraEditando = null; telaParcelas(); };
+  const mostrarGpsP = () => { const g = $('#pd-gps'); if (g) g.textContent = S.gps ? `GPS: ±${Math.round(S.gps.prec)} m` : 'Aguardando GPS…'; };
+  mostrarGpsP(); S.aoAtualizarGps = mostrarGpsP;
+  const marcar = campo => async () => {
+    if (!S.gps) return avisar('Sem sinal de GPS ainda.', 'erro');
+    if (S.gps.prec > P.gpsTol) avisar(`Precisão de ±${Math.round(S.gps.prec)} m (tolerância ${P.gpsTol} m). Salvo mesmo assim.`, 'erro');
+    p[campo] = { lat: S.gps.lat, lon: S.gps.lon, prec: S.gps.prec, data: new Date().toISOString() };
+    await DB.salvar('parcelas', p); telaParcelas();
+  };
+  $('#pd-ini').onclick = marcar('ini'); $('#pd-fim').onclick = marcar('fim');
+  if ($('#pd-med')) $('#pd-med').onchange = async e => { p.medicaoAtual = +e.target.value; await DB.salvar('parcelas', p); telaParcelas(); };
+  if ($('#pd-novamed')) $('#pd-novamed').onclick = async () => {
+    const n = (p.medicoes || []).length + 1, fases = ['Antes da exploração', 'Logo após a exploração', '3 anos após'];
+    p.medicoes = [...(p.medicoes || []), { n, data: new Date().toISOString().slice(0, 10), fase: fases[n - 1] || `${(n - 3) * 5 + 3} anos após` }];
+    // copia as árvores vivas da medição anterior para remedir
+    const anteriores = S.amostras.filter(a => a.parcelaId === p.id && (a.medicao || 1) === n - 1 && a.sf !== 9);
+    for (const a of anteriores) { const c = { ...a, id: uid(), medicao: n, cap: null, altura: null, sf: 1, obs: '', origem: a.id }; await DB.salvar('amostras', c); S.amostras.push(c); }
+    p.medicaoAtual = n; await DB.salvar('parcelas', p); avisar(`${n}ª medição criada com ${anteriores.length} árvores para remedir.`); telaParcelas();
+  };
+  $('#pa-salvar').onclick = async () => {
+    const plaqueta = num($('#pa-plaq').value), cap = num($('#pa-cap').value), altura = num($('#pa-alt').value);
+    const codEsp = ($('#pa-esp').value.split(' - ')[0] || '').trim();
+    if (!plaqueta) return avisar('Informe o número da árvore na parcela.', 'erro');
+    if (r.arv.some(a => +a.plaqueta === plaqueta && a.id !== ed?.id)) return avisar(`Já existe a árvore ${plaqueta} nesta parcela.`, 'erro');
+    if (!cap || !altura) return avisar('Informe CAP e altura.', 'erro');
+    if (cap < P.capMinParcela) return avisar(`CAP abaixo do mínimo de inclusão (${br(P.capMinParcela, 1)} cm).`, 'erro');
+    if (codEsp && !especie(codEsp)) return avisar('Espécie não encontrada na tabela da SEMA.', 'erro');
+    const sfb = document.querySelector('#pa-sf button.sel');
+    const a = { ...(ed || { id: uid(), parcelaId: p.id, medicao: med, criadoEm: new Date().toISOString(), coletor: S.usuario?.login }),
+      plaqueta, codEsp, cap, altura, obs: $('#pa-obs').value, sf: sfb ? +sfb.dataset.v : null,
+      plaquetaIf: $('#pa-plaqif') ? num($('#pa-plaqif').value) : null, sub: $('#pa-sub') ? num($('#pa-sub').value) : null, alteradoEm: new Date().toISOString() };
+    if (codEsp && !S.projeto.especies.find(e => String(e.cod) === codEsp)) { S.projeto.especies.push(especie(codEsp)); await salvarProjeto(); }
+    await DB.salvar('amostras', a);
+    const i = S.amostras.findIndex(x => x.id === a.id); if (i >= 0) S.amostras[i] = a; else S.amostras.push(a);
+    S.amostraEditando = null; avisar(`Árvore ${plaqueta} da parcela ${p.numero} salva.`); telaParcelas(); $('#pa-cap')?.focus();
+  };
+  if ($('#pa-cancelar')) $('#pa-cancelar').onclick = () => { S.amostraEditando = null; telaParcelas(); };
+  document.querySelectorAll('[data-edam]').forEach(b => b.onclick = () => { S.amostraEditando = S.amostras.find(a => a.id === b.dataset.edam); telaParcelas(); scrollTo(0, 0); });
+  document.querySelectorAll('[data-delam]').forEach(b => b.onclick = async () => {
+    if (b.dataset.conf !== '1') { b.dataset.conf = '1'; b.textContent = 'apagar?'; return; }
+    await DB.apagar('amostras', b.dataset.delam); S.amostras = S.amostras.filter(a => a.id !== b.dataset.delam); telaParcelas();
+  });
+  if ($('#pd-apagar')) $('#pd-apagar').onclick = async ev => {
+    if (!S.confirmaApagarParcela) { S.confirmaApagarParcela = true; ev.target.textContent = 'Toque de novo para apagar a parcela e suas árvores'; return; }
+    S.confirmaApagarParcela = false;
+    for (const a of S.amostras.filter(x => x.parcelaId === p.id)) await DB.apagar('amostras', a.id);
+    S.amostras = S.amostras.filter(x => x.parcelaId !== p.id); await DB.apagar('parcelas', p.id);
+    S.parcelas = S.parcelas.filter(x => x.id !== p.id); S.parcelaAtual = null; telaParcelas();
+  };
+}
+
+// ---------- exportação ----------
+// Planilha no modelo SIMLAM (abas COORDENADAS e AMOSTRAS), igual à PARCELA PERMANENTE.xlsx aprovada.
+function xlsx(abas) {
+  const xmlEsc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const col = i => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+  const folha = linhas => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${
+    linhas.map((l, r) => `<row r="${r + 1}">${l.map((v, c) => v == null || v === '' ? '' : typeof v === 'number' && isFinite(v)
+      ? `<c r="${col(c)}${r + 1}"><v>${v}</v></c>` : `<c r="${col(c)}${r + 1}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(v)}</t></is></c>`).join('')}</row>`).join('')}</sheetData></worksheet>`;
+  const arqs = [
+    { nome: '[Content_Types].xml', dados: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${abas.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>` },
+    { nome: '_rels/.rels', dados: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
+    { nome: 'xl/workbook.xml', dados: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${abas.map((a, i) => `<sheet name="${xmlEsc(a.nome)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>` },
+    { nome: 'xl/_rels/workbook.xml.rels', dados: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${abas.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}</Relationships>` },
+    ...abas.map((a, i) => ({ nome: `xl/worksheets/sheet${i + 1}.xml`, dados: folha(a.linhas) })),
+  ];
+  return new Blob([zipar(arqs)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+
+const gmsSimlam = (v, eixo) => { // 56°3'16,178"W
+  const a = Math.abs(v), g = Math.floor(a), m = Math.floor((a - g) * 60), s = ((a - g) * 60 - m) * 60;
+  return `${g}°${m}'${s.toFixed(3).replace('.', ',')}"${eixo === 'lat' ? (v < 0 ? 'S' : 'N') : (v < 0 ? 'W' : 'E')}`;
+};
+
+function exportarParcelasSimlam() {
+  const P = S.projeto, ps = [...S.parcelas].sort((a, b) => a.numero - b.numero);
+  if (!ps.length) return avisar('Nenhuma parcela cadastrada.', 'erro');
+  const coord = [['Parcelas permanentes', 'X', 'Y', 'X', 'Y'], ...ps.map(p => [p.numero,
+    p.ini ? gmsSimlam(p.ini.lon, 'lon') : '', p.ini ? gmsSimlam(p.ini.lat, 'lat') : '', p.fim ? gmsSimlam(p.fim.lon, 'lon') : '', p.fim ? gmsSimlam(p.fim.lat, 'lat') : ''])];
+  if (P.tipoProjeto === 'PEF') coord[0][0] = 'Parcelas';
+  const am = [['FAIXA', 'PLAQUETA', 'COD_ESP', 'NOME_POP', 'CAP', 'DAP', 'ALTURA', 'VSC', 'VCC']];
+  for (const p of ps) for (const a of resumoParcela(p, P).arv.sort((x, y) => x.plaqueta - y.plaqueta)) {
+    const v = volumeAmostra(a, P), e = especie(a.codEsp);
+    am.push([p.numero, a.plaqueta, e ? +e.cod || e.cod : '', e ? e.nome : 'Não identificada', a.cap, v.dap, a.altura, +v.vsc.toFixed(4), +v.vcc.toFixed(4)]);
+  }
+  baixar(nomeArq(P.tipoProjeto === 'PMFS' ? 'PARCELA_PERMANENTE' : 'PARCELAS_AMOSTRAIS') + '.xlsx', xlsx([{ nome: 'COORDENADAS', linhas: coord }, { nome: 'AMOSTRAS', linhas: am }]));
+}
+
+function exportarEstatistica() {
+  const P = S.projeto, e = estatisticaProjeto();
+  if (!e.ok) return avisar('São necessárias pelo menos 2 parcelas amostrais medidas.', 'erro');
+  const ps = S.parcelas.filter(p => p.tipo === 'amostral').sort((a, b) => a.numero - b.numero);
+  const linhas = [['Parcela', 'Área (ha)', 'Nº árvores', 'CAP médio (cm)', 'DAP médio (cm)', 'Altura média (m)', 'AB (m²)', 'VCC (m³)', 'VSC (m³)', 'VCC (m³/ha)', 'VCC (st/ha)', 'Árv./ha'],
+    ...ps.map(p => { const r = resumoParcela(p, P), m = k => r.n ? r.arv.reduce((s, a) => s + (k === 'dap' ? CALC.dap(a.cap) : a[k]), 0) / r.n : 0;
+      return [p.numero, +r.areaHa.toFixed(4), r.n, +m('cap').toFixed(2), +m('dap').toFixed(2), +m('altura').toFixed(2), +r.ab.toFixed(4), +r.vcc.toFixed(4), +r.vsc.toFixed(4), +(r.vcc / r.areaHa).toFixed(4), +(r.vcc / r.areaHa * P.fatorSt).toFixed(4), +(r.n / r.areaHa).toFixed(1)]; })];
+  const est = [['Parâmetro', 'Valor'],
+    ['Variável', P.volEstat === 'vsc' ? 'VSC (m³/ha)' : 'VCC (m³/ha)'], ['Área do plano (ha)', +P.areaPlano], ['Área da parcela (ha)', P.parcelaLarg * P.parcelaComp / 10000],
+    ['Nº de parcelas (n)', e.n], ['Nº potencial de parcelas (N)', isFinite(e.N) ? +e.N.toFixed(1) : ''], ['População', e.finita ? 'finita' : 'infinita'],
+    ['Média (m³/ha)', +e.media.toFixed(4)], ['Média (st/ha)', +e.mediaSt.toFixed(4)], ['Variância', +e.variancia.toFixed(4)], ['Desvio-padrão', +e.dp.toFixed(4)],
+    ['Coeficiente de variação (%)', +e.cv.toFixed(2)], ['t de Student (95%)', +e.t.toFixed(3)], ['Erro-padrão da média (m³/ha)', +e.erroPadrao.toFixed(4)],
+    ['Erro de amostragem absoluto (m³/ha)', +e.erroAbs.toFixed(4)], ['Erro de amostragem relativo (%)', +e.erroRel.toFixed(2)], ['Erro máximo admissível (%)', +P.erroMax],
+    ['IC por ha — mínimo (m³/ha)', +e.icMin.toFixed(4)], ['IC por ha — máximo (m³/ha)', +e.icMax.toFixed(4)],
+    ['Volume total (m³)', e.total != null ? +e.total.toFixed(2) : ''], ['Volume total (st)', e.totalSt != null ? +e.totalSt.toFixed(2) : ''],
+    ['IC total — mínimo (m³)', e.totalMin != null ? +e.totalMin.toFixed(2) : ''], ['IC total — máximo (m³)', e.totalMax != null ? +e.totalMax.toFixed(2) : ''],
+    ['Fator de forma', +P.ffParcela], ['Desconto de casca (%)', +P.cascaParcela], ['Fator m³ → st', +P.fatorSt],
+    ['Parcelas necessárias', e.nNecessario], ['Atende ao erro máximo?', e.atende ? 'SIM' : 'NÃO']];
+  baixar(nomeArq('Estatistica_Inventario_Amostral') + '.xlsx', xlsx([{ nome: 'ESTATISTICA', linhas: est }, { nome: 'PARCELAS', linhas }]));
+}

@@ -17,9 +17,10 @@ const PROJETO_PADRAO = () => ({
   upas: [{ num: 1, ano: new Date().getFullYear(), areaHa: 0, ff: 0.7 }],
   faixas: [],               // {upa, ut, faixa, e0, n0, azimute, comprimento}
   especies: ESPECIES_PADRAO,
+  ...PARCELA_PADRAO(),
 });
 
-const S = { projeto: null, arvores: [], cubagens: [], referencias: [], rascunho: null, trilhas: [], fotosMapa: [], mapa: null, sessao: { upa: 1, ut: 1, faixa: 1, equipe: '' }, editando: null, gps: null, gpsWatch: null };
+const S = { projeto: null, arvores: [], cubagens: [], referencias: [], rascunho: null, trilhas: [], fotosMapa: [], parcelas: [], amostras: [], parcelaAtual: null, mapa: null, sessao: { upa: 1, ut: 1, faixa: 1, equipe: '' }, editando: null, gps: null, gpsWatch: null };
 
 // ---------- utilidades ----------
 const $ = sel => document.querySelector(sel);
@@ -131,8 +132,8 @@ function mostrarAba(nome) {
   if (nome === 'projeto' && S.usuario?.papel !== 'admin') nome = 'coleta';
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('ativo', b.dataset.aba === nome));
   document.querySelectorAll('section.aba').forEach(s => s.hidden = s.id !== 'aba-' + nome);
-  ({ mapa: telaMapa, coleta: telaColeta, arvores: telaArvores, identificar: telaIdentificar, cubagem: telaCubagem, projeto: telaProjeto, exportar: telaExportar })[nome]();
-  if (nome === 'coleta' || nome === 'mapa' || TRILHA.ativa) iniciarGps(); else pararGps();
+  ({ mapa: telaMapa, coleta: telaColeta, arvores: telaArvores, identificar: telaIdentificar, cubagem: telaCubagem, parcelas: telaParcelas, projeto: telaProjeto, exportar: telaExportar })[nome]();
+  if (nome === 'coleta' || nome === 'mapa' || nome === 'parcelas' || TRILHA.ativa) iniciarGps(); else pararGps();
 }
 
 // ----- Coleta -----
@@ -241,7 +242,7 @@ function iniciarGps() {
   if (!navigator.geolocation || S.gpsWatch != null) return;
   S.gpsWatch = navigator.geolocation.watchPosition(p => {
     S.gps = { lat: p.coords.latitude, lon: p.coords.longitude, prec: Math.round(p.coords.accuracy), hora: new Date() };
-    mostrarGps(); if ($('#c-resultado')) atualizar(); aoMudarGps();
+    mostrarGps(); if ($('#c-resultado')) atualizar(); aoMudarGps(); if ($('#pd-gps')) S.aoAtualizarGps?.();
   }, err => { S.gpsErro = err.message; mostrarGps(); }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
 }
 function pararGps() { if (TRILHA.ativa) return; if (S.gpsWatch != null) navigator.geolocation.clearWatch(S.gpsWatch); S.gpsWatch = null; }
@@ -358,6 +359,17 @@ function telaProjeto() {
   const campo = (k, rot, tipo = 'text') => `<label>${rot}<input data-k="${k}" type="${tipo}" value="${esc(P[k])}"></label>`;
   $('#aba-projeto').innerHTML = `
     <div id="p-usuarios"></div>
+    <h3>Tipo de projeto</h3>
+    <label>Projeto<select data-k="tipoProjeto">${Object.entries(TIPOS_PROJETO).map(([k, t]) => `<option value="${k}" ${P.tipoProjeto === k ? 'selected' : ''}>${t.nome}</option>`).join('')}</select></label>
+    ${campo('areaPlano', P.tipoProjeto === 'PMFS' ? 'Área de manejo florestal — AMF (ha)' : 'Área do PEF (ha)', 'number')}
+    <h3>Parcelas ${P.tipoProjeto === 'PMFS' ? 'permanentes' : 'amostrais (lenha)'}</h3>
+    ${P.tipoProjeto === 'PMFS' ? `<p class="dica">TR 02: 1 parcela a cada ${P.haPorParcela} ha de AMF (mínimo 1), área mínima 0,25 ha (10 × 250 m ou 50 × 50 m). Necessárias: <b>${parcelasNecessarias(P)}</b>.</p>${campo('haPorParcela', 'Hectares por parcela', 'number')}`
+      : `<p class="dica">TR 03/TR 12: parcelas de 10 × 100 m ou 10 × 250 m, DAP ≥ 15 cm (CAP ≥ 47,1 cm), erro máximo de 10% a 95% de probabilidade, m³ → st = 1,3, até 20% de indivíduos não identificados.</p>`}
+    <div class="linha3">${campo('parcelaLarg', 'Largura (m)', 'number')}${campo('parcelaComp', 'Comprimento (m)', 'number')}${campo('capMinParcela', 'CAP mínimo de inclusão (cm)', 'number')}</div>
+    <div class="linha3">${campo('ffParcela', 'Fator de forma', 'number')}${campo('cascaParcela', 'Desconto de casca (%)', 'number')}${campo('fatorSt', 'Fator m³ → st', 'number')}</div>
+    ${P.tipoProjeto === 'PEF' ? `<div class="linha3">${campo('erroMax', 'Erro máximo (%)', 'number')}${campo('maxNaoIdent', 'Máx. não identificados (%)', 'number')}
+      <label>Volume na estatística<select data-k="volEstat"><option value="vcc" ${P.volEstat !== 'vsc' ? 'selected' : ''}>VCC (com casca)</option><option value="vsc" ${P.volEstat === 'vsc' ? 'selected' : ''}>VSC (sem casca)</option></select></label></div>
+      <button id="p-dmc45">Aplicar DMC de 45 cm (toras do PEF) em todas as espécies</button>` : ''}
     <h3>Imóvel</h3>
     ${campo('imovel', 'Nome do imóvel')}${campo('municipio', 'Município')}${campo('car', 'CAR')}${campo('rt', 'Responsável técnico')}
     <h3>UPAs e fator de forma</h3>
@@ -398,8 +410,11 @@ function telaProjeto() {
   htmlUsuarios().then(h => { $('#p-usuarios').innerHTML = h; ligarUsuarios(); });
   document.querySelectorAll('#aba-projeto [data-k]').forEach(i => i.onchange = async () => {
     const k = i.dataset.k; P[k] = i.type === 'checkbox' ? i.checked : (i.type === 'number' || k === 'ladoY') ? num(i.value) : i.value;
+    if (k === 'tipoProjeto') P.capMinParcela = P.tipoProjeto === 'PEF' ? 47.1 : 31.4;
     await salvarProjeto(); avisar('Projeto salvo.');
+    if (k === 'tipoProjeto' || k === 'areaPlano' || k === 'haPorParcela') telaProjeto();
   });
+  if ($('#p-dmc45')) $('#p-dmc45').onclick = async () => { P.especies.forEach(e => e.dmc = 45); await salvarProjeto(); avisar('DMC de 45 cm aplicado em todas as espécies.'); telaProjeto(); };
   document.querySelectorAll('#aba-projeto [data-u]').forEach(i => i.onchange = async () => { P.upas[i.dataset.u][i.dataset.c] = num(i.value); await salvarProjeto(); avisar('UPA salva.'); });
   $('#p-mapa').onchange = importarPacoteMapa;
   if ($('#p-renum')) $('#p-renum').onclick = async () => {
@@ -489,7 +504,7 @@ function exportarResumoUt() {
 }
 
 async function exportarBackup() {
-  const dados = { tipo: 'inventario100-backup', versao: 1, data: new Date().toISOString(), equipe: S.sessao.equipe, projeto: S.projeto, arvores: S.arvores, cubagens: S.cubagens, referencias: S.referencias, trilhas: S.trilhas, fotos: S.fotosMapa, usuarios: await AUTH.usuarios(), exportadoPor: S.usuario?.login };
+  const dados = { tipo: 'inventario100-backup', versao: 1, data: new Date().toISOString(), equipe: S.sessao.equipe, projeto: S.projeto, arvores: S.arvores, cubagens: S.cubagens, referencias: S.referencias, trilhas: S.trilhas, fotos: S.fotosMapa, parcelas: S.parcelas, amostras: S.amostras, usuarios: await AUTH.usuarios(), exportadoPor: S.usuario?.login };
   baixar(nomeArq('Backup_' + (S.sessao.equipe || 'aparelho').replace(/[^\w-]+/g, '_')) + '.json', JSON.stringify(dados), 'application/json');
 }
 
@@ -507,6 +522,9 @@ async function importarBackup(input, substituirProjeto) {
   S.trilhas = await DB.listar('trilhas');
   for (const f of d.fotos || []) await DB.salvar('fotos', f);
   S.fotosMapa = await DB.listar('fotos');
+  for (const p of d.parcelas || []) await DB.salvar('parcelas', p);
+  for (const a of d.amostras || []) await DB.salvar('amostras', a);
+  S.parcelas = await DB.listar('parcelas'); S.amostras = await DB.listar('amostras');
   S.referencias = await DB.listar('referencias');
   S.arvores = await DB.listar('arvores'); S.cubagens = await DB.listar('cubagens');
   const dups = plaquetasDuplicadas();
@@ -526,6 +544,8 @@ function telaExportar() {
     <button class="grande" id="x-resumo">Resumo por UT (.csv)</button>
     <button class="grande" id="x-cub">Cubagem e fator de forma (.csv)</button>
     <button class="grande" id="x-kmz">Trilhas, árvores e faixas (.kmz)</button>
+    <button class="grande" id="x-parc">${S.projeto.tipoProjeto === 'PMFS' ? 'Parcelas permanentes' : 'Parcelas amostrais'} — planilha SIMLAM (.xlsx)</button>
+    ${S.projeto.tipoProjeto === 'PEF' ? '<button class="grande" id="x-estat">Relatório estatístico do inventário amostral (.xlsx)</button>' : ''}
     <h3>Juntar dados das equipes</h3>
     <p class="dica">No fim do dia, cada celular exporta o backup e manda para o escritório (WhatsApp, e-mail ou cabo). No escritório, importe os backups de todas as equipes aqui.</p>
     <button class="grande" id="x-backup">Exportar backup deste aparelho</button>
@@ -535,6 +555,7 @@ function telaExportar() {
     <button class="perigo" id="x-limpar">Apagar todas as árvores deste aparelho</button>` : ''}`;
   $('#x-inv').onclick = exportarArquivoInventario; $('#x-ficha').onclick = exportarFicha; $('#x-kml').onclick = exportarKml;
   $('#x-resumo').onclick = exportarResumoUt; $('#x-cub').onclick = exportarCubagem; $('#x-kmz').onclick = exportarKmz; $('#x-backup').onclick = exportarBackup;
+  $('#x-parc').onclick = exportarParcelasSimlam; if ($('#x-estat')) $('#x-estat').onclick = exportarEstatistica;
   $('#x-importar').onchange = async e => { try { avisar(await importarBackup(e.target, $('#x-subst').checked)); telaExportar(); } catch (err) { avisar(err.message, 'erro'); } };
   if ($('#x-limpar')) $('#x-limpar').onclick = async ev => {
     if (!S.confirmaLimpar) { S.confirmaLimpar = true; ev.target.textContent = 'Toque de novo para confirmar (faça o backup antes!)'; return; }
@@ -548,6 +569,7 @@ async function iniciar() {
   S.sessao = { ...S.sessao, ...(await DB.obterConfig('sessao') || {}) };
   S.arvores = await DB.listar('arvores'); S.cubagens = await DB.listar('cubagens'); S.referencias = await DB.listar('referencias');
   S.trilhas = await DB.listar('trilhas'); S.fotosMapa = await DB.listar('fotos'); S.mapa = await DB.obterConfig('mapa') || null;
+  S.parcelas = await DB.listar('parcelas'); S.amostras = await DB.listar('amostras');
   document.querySelector('nav').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.aba === 'identificar') S.botanica = null; mostrarAba(b.dataset.aba); };
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js');
   ligarInstalacao();

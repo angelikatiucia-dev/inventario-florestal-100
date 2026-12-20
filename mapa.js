@@ -207,6 +207,13 @@ function desenhar() {
     g.beginPath(); g.arc(tx(r.calc.E), ty(r.calc.N), v.mpp < 2 ? 5 : 3, 0, 7); g.fill();
     if (v.mpp < 0.8) { g.fillStyle = '#fff'; g.font = '11px system-ui'; g.fillText(a.plaqueta, tx(r.calc.E) + 6, ty(r.calc.N) + 4); }
   }
+  // parcelas medidas em campo (início → fim)
+  if (!S.camadasOcultas?.parcelasCampo) for (const p of S.parcelas || []) {
+    if (!p.ini) continue;
+    const a = CALC.geoParaUtm(p.ini.lat, p.ini.lon, +S.projeto.zonaUtm), b = p.fim ? CALC.geoParaUtm(p.fim.lat, p.fim.lon, +S.projeto.zonaUtm) : a;
+    g.strokeStyle = '#ff9800'; g.lineWidth = Math.max(3, p.largura / v.mpp); caminho([[a.E, a.N], [b.E, b.N]]); g.stroke();
+    g.fillStyle = '#ff9800'; g.font = 'bold 13px system-ui'; g.fillText('P' + p.numero, tx(a.E) + 6, ty(a.N) - 6);
+  }
   // fotos
   if (!S.camadasOcultas?.fotos) for (const f of S.fotosMapa) {
     const u = CALC.geoParaUtm(f.lat, f.lon, +S.projeto.zonaUtm), x = tx(u.E), y = ty(u.N);
@@ -272,7 +279,7 @@ function telaMapa() {
       <input id="m-obsfoto" placeholder="observação da foto (opcional)"></div>
     <div id="m-fotosel"></div>
     <details class="camadas"><summary>Camadas e trilhas</summary>
-      ${[...(S.mapa.camadas.map(c => [c.id, c.nome])), ['arvores', 'Árvores coletadas'], ['fotos', 'Fotos'], ['trilhas', 'Trilhas salvas']].map(([id, nome]) =>
+      ${[...(S.mapa.camadas.map(c => [c.id, c.nome])), ['arvores', 'Árvores coletadas'], ['fotos', 'Fotos'], ['parcelasCampo', 'Parcelas medidas'], ['trilhas', 'Trilhas salvas']].map(([id, nome]) =>
         `<label class="confirma"><input type="checkbox" data-cam="${id}" ${S.camadasOcultas?.[id] ? '' : 'checked'}> ${esc(nome)}</label>`).join('')}
       <p class="dica">${S.trilhas.length} trilhas, ${br(S.trilhas.reduce((s, t) => s + comprimentoTrilha(t), 0) / 1000, 2)} km no total.</p>
       <button class="grande" id="m-kmz">Exportar trilhas e árvores (.kmz)</button>

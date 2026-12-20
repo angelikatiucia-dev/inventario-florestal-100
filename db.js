@@ -1,6 +1,6 @@
 // Armazenamento offline no aparelho (IndexedDB). Tudo fica no celular até exportar.
 const DB = (() => {
-  const NOME = 'inventario100', VERSAO = 5;
+  const NOME = 'inventario100', VERSAO = 6;
   let conexao;
 
   function abrir() {
@@ -16,6 +16,8 @@ const DB = (() => {
         if (!tem('referencias')) db.createObjectStore('referencias', { keyPath: 'id' });
         if (!tem('trilhas')) db.createObjectStore('trilhas', { keyPath: 'id' });
         if (!tem('fotos')) db.createObjectStore('fotos', { keyPath: 'id' });
+        if (!tem('parcelas')) db.createObjectStore('parcelas', { keyPath: 'id' });
+        if (!tem('amostras')) db.createObjectStore('amostras', { keyPath: 'id' });
         if (!tem('usuarios')) db.createObjectStore('usuarios', { keyPath: 'login' });
       };
       req.onsuccess = () => { conexao = req.result; ok(conexao); };

@@ -38,3 +38,21 @@ Endereço: https://angelikatiucia-dev.github.io/inventario-florestal-100/
 - Cada árvore, trilha e foto grava quem coletou (`coletor`).
 - Para levar os logins para outro celular: **Exportar usuários (.json)** e importar na tela de primeiro acesso. O backup também leva os usuários.
 - As senhas ficam só no aparelho, protegidas (PBKDF2), nunca em texto. Esqueceu a senha: outra pessoa administradora troca. Tenha sempre 2 administradores.
+
+## Tipo de projeto e parcelas (aba Parcelas)
+Na aba **Projeto** escolha **PMFS** ou **PEF** e informe a área (AMF no PMFS, área do PEF).
+
+**PMFS: parcelas permanentes (TR 02, item 4)**
+- 1 parcela a cada 200 ha de AMF (mínimo 1). O app mostra quantas faltam.
+- 10 × 250 m (ou 50 × 50 m), área mínima de 0,25 ha. Inclusão a partir de DAP ≥ 10 cm (CAP 31,4), configurável.
+- GPS de início e fim da parcela. Cada árvore tem número próprio na parcela e, se tiver, a plaqueta do IF 100%.
+- Medições: 1ª antes da exploração, 2ª logo após, 3ª três anos depois e depois a cada 5 anos. "+ Nova medição" copia as árvores vivas para remedir.
+
+**PEF: inventário amostral para lenha (TR 03, item 2.6, e TR 12, item 3.2)**
+- Parcelas de 10 × 100 m ou 10 × 250 m, DAP ≥ 15 cm (CAP ≥ 47,1).
+- Estatística em tempo real (amostragem casual simples): média em m³/ha e st/ha, variância, desvio-padrão, CV, t de Student a 95%, erro-padrão, erro de amostragem absoluto e relativo, intervalo de confiança, volume total e número de parcelas necessárias para erro ≤ 10%.
+- Fator m³ → st de 1,3 (Decreto 1.375/2008). Alerta quando mais de 20% dos indivíduos estão sem identificação.
+
+**Exportar**
+- Planilha SIMLAM (.xlsx) no mesmo modelo da PARCELA PERMANENTE.xlsx aprovada: abas COORDENADAS e AMOSTRAS (FAIXA, PLAQUETA, COD_ESP, NOME_POP, CAP, DAP, ALTURA, VSC, VCC).
+- PEF: relatório estatístico (.xlsx), com o quadro por parcela.
