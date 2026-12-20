@@ -48,7 +48,8 @@ jobs:
           CHAVE_SENHA: ${{ secrets.ANDROID_KEYSTORE_SENHA }}
         run: |
           BT=$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)
-          if [ -n "$CHAVE_B64" ]; then
+          B_LIMPO=$(printf '%s' "$CHAVE_B64" | tr -cd 'A-Za-z0-9+/=')
+          if [ ${#B_LIMPO} -gt 1000 ]; then
             B=$(printf '%s' "$CHAVE_B64" | tr -cd 'A-Za-z0-9+/=')
             SN=$(printf '%s' "$CHAVE_SENHA" | tr -d ' \r\n\t')
             echo "Tamanho do segredo B64: ${#B} (esperado 3536); tamanho da senha: ${#SN} (esperado 20)"
@@ -57,7 +58,7 @@ jobs:
             printf '%s' "$B" | base64 -d > chave.jks
             keytool -list -keystore chave.jks -storepass "$CHAVE_SENHA" >/dev/null || { echo "::error::A chave cadastrada no GitHub não abriu (conteúdo ou senha diferente)."; exit 1; }
           else
-            echo "::warning::Sem a chave fixa (segredo ANDROID_KEYSTORE_B64). Usando chave temporária: para atualizar será preciso desinstalar o app antes."
+            echo "::warning::Chave fixa ausente ou inválida (segredo ANDROID_KEYSTORE_B64 com ${#B_LIMPO} caracteres; o certo são ~3536). Usando chave temporária."
             export CHAVE_SENHA=temporaria123
             keytool -genkeypair -keystore chave.jks -alias florest -keyalg RSA -keysize 2048 -validity 10000 -storepass $CHAVE_SENHA -keypass $CHAVE_SENHA -dname "CN=Florest Inventario, O=Florest, C=BR"
           fi
