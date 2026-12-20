@@ -30,3 +30,11 @@ Endereço: https://angelikatiucia-dev.github.io/inventario-florestal-100/
 - **iPhone/iPad (Safari):** Compartilhar → "Adicionar à Tela de Início".
 - **Computador (Chrome ou Edge, Windows ou Mac):** abra o endereço e clique em **⬇ Instalar app** (ou no ícone de instalar na barra de endereço). Ele abre em janela própria, como um programa, com a tela larga para o mapa e as tabelas.
 - Abra o app uma vez com internet depois de cada atualização para baixar a versão nova.
+
+## Login e senha
+- No primeiro acesso em cada aparelho, crie a conta de **administrador** (ou importe o arquivo de usuários de outro aparelho).
+- A administradora cadastra a equipe na aba **Projeto → Usuários** (papel Campo ou Administrador), troca senhas e desativa usuários.
+- Usuário de **Campo** não vê a aba Projeto nem o botão de apagar dados.
+- Cada árvore, trilha e foto grava quem coletou (`coletor`).
+- Para levar os logins para outro celular: **Exportar usuários (.json)** e importar na tela de primeiro acesso. O backup também leva os usuários.
+- As senhas ficam só no aparelho, protegidas (PBKDF2), nunca em texto. Esqueceu a senha: outra pessoa administradora troca. Tenha sempre 2 administradores.

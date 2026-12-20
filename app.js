@@ -128,6 +128,7 @@ function validar(a, novo) {
 
 // ---------- telas ----------
 function mostrarAba(nome) {
+  if (nome === 'projeto' && S.usuario?.papel !== 'admin') nome = 'coleta';
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('ativo', b.dataset.aba === nome));
   document.querySelectorAll('section.aba').forEach(s => s.hidden = s.id !== 'aba-' + nome);
   ({ mapa: telaMapa, coleta: telaColeta, arvores: telaArvores, identificar: telaIdentificar, cubagem: telaCubagem, projeto: telaProjeto, exportar: telaExportar })[nome]();
@@ -206,7 +207,7 @@ function lerFormulario() {
     ...base, upa: num(g('#c-upa')), ut: num(g('#c-ut')), faixa: num(g('#c-faixa')), plaqueta: num(g('#c-plaqueta')),
     codEsp, categoria: selv('c-cat'), cap: num(g('#c-cap')), altura: num(g('#c-alt')),
     qf: num(selv('c-qf')), sf: num(selv('c-sf')), x: num(g('#c-x')), y: num(g('#c-y')),
-    finalidade: g('#c-fin'), obs: g('#c-obs'), equipe: S.sessao.equipe, ...gps,
+    finalidade: g('#c-fin'), obs: g('#c-obs'), equipe: S.sessao.equipe, coletor: base.coletor || S.usuario?.login || '', ...gps,
     pendenteId: codEsp ? false : !!base.pendenteId,
   };
 }
@@ -356,7 +357,7 @@ function telaProjeto() {
   const P = S.projeto;
   const campo = (k, rot, tipo = 'text') => `<label>${rot}<input data-k="${k}" type="${tipo}" value="${esc(P[k])}"></label>`;
   $('#aba-projeto').innerHTML = `
-    <label>Equipe neste aparelho<input id="p-equipe" value="${esc(S.sessao.equipe)}" placeholder="ex.: Equipe 1 - João"></label>
+    <div id="p-usuarios"></div>
     <h3>Imóvel</h3>
     ${campo('imovel', 'Nome do imóvel')}${campo('municipio', 'Município')}${campo('car', 'CAR')}${campo('rt', 'Responsável técnico')}
     <h3>UPAs e fator de forma</h3>
@@ -394,7 +395,7 @@ function telaProjeto() {
     <div class="linha2">${campo('gpsTol', 'Tolerância GPS (m)', 'number')}${campo('volMaxArvore', 'Volume máx. por árvore (m³)', 'number')}</div>
     <label class="confirma"><input type="checkbox" data-k="incluirPonta" ${P.incluirPonta ? 'checked' : ''}> Cubagem: somar a ponta no volume real</label>`;
 
-  $('#p-equipe').onchange = async e => { S.sessao.equipe = e.target.value; await DB.salvarConfig('sessao', S.sessao); };
+  htmlUsuarios().then(h => { $('#p-usuarios').innerHTML = h; ligarUsuarios(); });
   document.querySelectorAll('#aba-projeto [data-k]').forEach(i => i.onchange = async () => {
     const k = i.dataset.k; P[k] = i.type === 'checkbox' ? i.checked : (i.type === 'number' || k === 'ladoY') ? num(i.value) : i.value;
     await salvarProjeto(); avisar('Projeto salvo.');
@@ -487,14 +488,16 @@ function exportarResumoUt() {
   baixar(nomeArq('Resumo_UT') + '.csv', linhasCsv(['UPA', 'UT', 'Árvores', 'Corte', 'Remanescente', 'Porta Sementes', 'VCC corte (m³)', 'VCC remanescente (m³)'], linhas));
 }
 
-function exportarBackup() {
-  const dados = { tipo: 'inventario100-backup', versao: 1, data: new Date().toISOString(), equipe: S.sessao.equipe, projeto: S.projeto, arvores: S.arvores, cubagens: S.cubagens, referencias: S.referencias, trilhas: S.trilhas, fotos: S.fotosMapa };
+async function exportarBackup() {
+  const dados = { tipo: 'inventario100-backup', versao: 1, data: new Date().toISOString(), equipe: S.sessao.equipe, projeto: S.projeto, arvores: S.arvores, cubagens: S.cubagens, referencias: S.referencias, trilhas: S.trilhas, fotos: S.fotosMapa, usuarios: await AUTH.usuarios(), exportadoPor: S.usuario?.login };
   baixar(nomeArq('Backup_' + (S.sessao.equipe || 'aparelho').replace(/[^\w-]+/g, '_')) + '.json', JSON.stringify(dados), 'application/json');
 }
 
 async function importarBackup(input, substituirProjeto) {
   const d = JSON.parse(await lerArquivoTexto(input));
+  if (d.tipo === 'inventario100-usuarios') return `${await AUTH.mesclar(d.usuarios)} usuários importados/atualizados.`;
   if (d.tipo !== 'inventario100-backup') throw new Error('Arquivo não é um backup do app.');
+  if (d.usuarios) await AUTH.mesclar(d.usuarios);
   if (substituirProjeto) { S.projeto = { ...PROJETO_PADRAO(), ...d.projeto }; await salvarProjeto(); }
   let novas = 0;
   for (const a of d.arvores) { if (!S.arvores.find(x => x.id === a.id)) novas++; await DB.salvar('arvores', a); }
@@ -528,12 +531,12 @@ function telaExportar() {
     <button class="grande" id="x-backup">Exportar backup deste aparelho</button>
     <input type="file" id="x-importar">
     <label class="confirma"><input type="checkbox" id="x-subst"> Usar também a configuração do projeto do backup (faixas, espécies, UPAs)</label>
-    <h3>Limpar aparelho</h3>
-    <button class="perigo" id="x-limpar">Apagar todas as árvores deste aparelho</button>`;
+    ${S.usuario?.papel === 'admin' ? `<h3>Limpar aparelho</h3>
+    <button class="perigo" id="x-limpar">Apagar todas as árvores deste aparelho</button>` : ''}`;
   $('#x-inv').onclick = exportarArquivoInventario; $('#x-ficha').onclick = exportarFicha; $('#x-kml').onclick = exportarKml;
   $('#x-resumo').onclick = exportarResumoUt; $('#x-cub').onclick = exportarCubagem; $('#x-kmz').onclick = exportarKmz; $('#x-backup').onclick = exportarBackup;
   $('#x-importar').onchange = async e => { try { avisar(await importarBackup(e.target, $('#x-subst').checked)); telaExportar(); } catch (err) { avisar(err.message, 'erro'); } };
-  $('#x-limpar').onclick = async ev => {
+  if ($('#x-limpar')) $('#x-limpar').onclick = async ev => {
     if (!S.confirmaLimpar) { S.confirmaLimpar = true; ev.target.textContent = 'Toque de novo para confirmar (faça o backup antes!)'; return; }
     S.confirmaLimpar = false; await DB.limpar('arvores'); await DB.limpar('cubagens'); S.arvores = []; S.cubagens = []; avisar('Aparelho limpo.'); telaExportar();
   };
@@ -546,9 +549,16 @@ async function iniciar() {
   S.arvores = await DB.listar('arvores'); S.cubagens = await DB.listar('cubagens'); S.referencias = await DB.listar('referencias');
   S.trilhas = await DB.listar('trilhas'); S.fotosMapa = await DB.listar('fotos'); S.mapa = await DB.obterConfig('mapa') || null;
   document.querySelector('nav').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.aba === 'identificar') S.botanica = null; mostrarAba(b.dataset.aba); };
-  mostrarAba(S.mapa ? 'mapa' : 'coleta');
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js');
   ligarInstalacao();
+  const sessao = await AUTH.atual();
+  if (sessao) aposLogin(sessao); else telaLogin();
+}
+
+async function aposLogin(sessao) {
+  S.usuario = sessao; S.sessao.equipe = sessao.nome; await DB.salvarConfig('sessao', S.sessao);
+  mostrarUsuarioNoTopo();
+  mostrarAba(S.mapa ? 'mapa' : 'coleta');
 }
 
 if (typeof window !== 'undefined') window.addEventListener('DOMContentLoaded', iniciar);

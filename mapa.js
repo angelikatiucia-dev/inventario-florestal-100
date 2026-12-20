@@ -95,7 +95,7 @@ function localizarNaFaixa(E, N) {
 // ---------- trilha ----------
 const TRILHA = { ativa: null, wake: null };
 async function iniciarTrilha() {
-  TRILHA.ativa = { id: uid(), nome: `Trilha ${new Date().toLocaleString('pt-BR')}`, equipe: S.sessao.equipe, inicio: new Date().toISOString(), pontos: [] };
+  TRILHA.ativa = { id: uid(), nome: `Trilha ${new Date().toLocaleString('pt-BR')}`, equipe: S.sessao.equipe, coletor: S.usuario?.login, inicio: new Date().toISOString(), pontos: [] };
   await DB.salvar('trilhas', TRILHA.ativa); S.trilhas.push(TRILHA.ativa);
   try { TRILHA.wake = await navigator.wakeLock?.request('screen'); } catch (e) { /* sem wake lock */ }
   iniciarGps(); telaMapa();
@@ -292,7 +292,7 @@ function telaMapa() {
     const loc = S.posicaoFaixa || {};
     for (const f of e.target.files) {
       const foto = { id: uid(), tipo: $('#m-tipofoto').value, obs: $('#m-obsfoto').value, img: await reduzirFoto(f), lat: S.gps.lat, lon: S.gps.lon, prec: S.gps.prec,
-        ut: loc.ut ?? null, faixa: loc.faixa ?? null, x: loc.x ?? null, y: loc.y ?? null, equipe: S.sessao.equipe, data: new Date().toISOString() };
+        ut: loc.ut ?? null, faixa: loc.faixa ?? null, x: loc.x ?? null, y: loc.y ?? null, equipe: S.sessao.equipe, coletor: S.usuario?.login, data: new Date().toISOString() };
       await DB.salvar('fotos', foto); S.fotosMapa.push(foto);
     }
     $('#m-obsfoto').value = ''; avisar('Foto salva no ponto do GPS.'); desenhar();
