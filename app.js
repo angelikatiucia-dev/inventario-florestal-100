@@ -193,6 +193,7 @@ function mostrarAba(nome) {
   if (nome === 'planejamento' && !window.florestDesktop) nome = 'coleta';
   document.body.classList.toggle('largo', nome === 'planejamento' || nome === 'posinventario' || nome === 'primeirafase');
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('ativo', b.dataset.aba === nome));
+  document.querySelector(`nav button[data-aba="${nome}"]`)?.scrollIntoView?.({ inline: 'center', block: 'nearest' });
   document.querySelectorAll('section.aba').forEach(s => s.hidden = s.id !== 'aba-' + nome);
   ({ mapa: telaMapa, coleta: telaColeta, arvores: telaArvores, identificar: telaIdentificar, cubagem: telaCubagem, parcelas: telaParcelas, projeto: telaProjeto, exportar: telaExportar, planejamento: telaPlanejamento, posinventario: telaPosInventario, primeirafase: telaPrimeiraFase, exploracao: telaExploracao })[nome]();
   if (nome === 'coleta' || nome === 'mapa' || nome === 'parcelas' || nome === 'exploracao' || TRILHA.ativa) iniciarGps(); else pararGps();
