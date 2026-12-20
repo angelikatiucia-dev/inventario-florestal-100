@@ -30,8 +30,20 @@ const br = (v, casas) => v == null ? '' : (casas == null ? String(v) : v.toFixed
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const avisar = (msg, tipo = 'ok') => { const t = $('#toast'); t.textContent = msg; t.className = 'toast ' + tipo; setTimeout(() => t.className = 'toast', 3500); };
 
+// Onde o app está rodando: APK (Capacitor), programa de computador (Electron) ou navegador/PWA
+const NATIVO = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+const DESKTOP = /Electron/.test(navigator.userAgent);
+
+async function compartilharNativo(nome, blob) {
+  const { Filesystem, Share } = window.Capacitor.Plugins;
+  const b64 = await new Promise((ok, erro) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = erro; r.readAsDataURL(blob); });
+  const res = await Filesystem.writeFile({ path: nome, data: b64, directory: 'CACHE' });
+  await Share.share({ title: nome, dialogTitle: 'Salvar ou enviar ' + nome, url: res.uri });
+}
+
 function baixar(nome, conteudo, tipo = 'text/csv;charset=utf-8') {
   const blob = new Blob([conteudo], { type: tipo });
+  if (NATIVO) { compartilharNativo(nome, blob).catch(e => { if (!/cancel/i.test(e?.message || '')) avisar('Não foi possível salvar: ' + (e?.message || e), 'erro'); }); return; }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = nome; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
@@ -65,6 +77,49 @@ function buscarSema(texto, limite = 40) {
   const res = []; for (const r of TABELA_SEMA) { if (String(r[0]) === q || sem(r[2]).includes(q) || sem(r[1]).includes(q)) { res.push(r); if (res.length >= limite) break; } }
   return res;
 }
+// Busca na Tabela de Essências da SEMA inteira, pelo código ou pelo nome (popular ou científico).
+// Espécies do projeto aparecem primeiro. Código exato e começo do nome vêm antes de "contém".
+function buscarEspecies(texto, limite = 30) {
+  const sem = v => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const q = sem(texto); if (!q) return [];
+  const doProjeto = new Set(S.projeto.especies.map(e => String(e.cod)));
+  const pontos = (cod, pop, cie) => {
+    cod = String(cod); pop = sem(pop); cie = sem(cie);
+    if (cod === q) return 0;
+    if (/^\d+$/.test(q)) return cod.startsWith(q) ? 1 : -1;
+    if (pop.startsWith(q)) return 2;
+    if (pop.split(/[\s-]+/).some(p => p.startsWith(q))) return 3;
+    if (cie.startsWith(q)) return 4;
+    if (q.length >= 3 && (pop.includes(q) || cie.includes(q))) return 5;
+    return -1;
+  };
+  const res = [];
+  for (const r of TABELA_SEMA) { const p = pontos(r[0], r[2], r[1]); if (p >= 0) res.push([p - (doProjeto.has(String(r[0])) ? 0.5 : 0), r]); }
+  for (const e of S.projeto.especies) if (!TABELA_SEMA.some(r => String(r[0]) === String(e.cod))) { const p = pontos(e.cod, e.nome, e.cientifico); if (p >= 0) res.push([p - 0.5, [e.cod, e.cientifico, e.nome]]); }
+  res.sort((a, b) => a[0] - b[0] || String(a[1][2]).localeCompare(String(b[1][2])));
+  return res.slice(0, limite).map(([, r]) => ({ ...(especie(r[0]) || { cod: r[0], nome: r[2], cientifico: r[1] }), doProjeto: doProjeto.has(String(r[0])) }));
+}
+
+// Liga a lista de sugestões ao campo de espécie (coleta e parcelas).
+function ligarBuscaEspecie(input, aoEscolher) {
+  const caixa = document.createElement('div'); caixa.className = 'sugestoes-esp'; caixa.hidden = true;
+  input.after(caixa);
+  const mostrar = () => {
+    const txt = input.value; if (/^\S+ - /.test(txt) && especie(txt.split(' - ')[0])) { caixa.hidden = true; return; }
+    const lista = buscarEspecies(txt);
+    caixa.innerHTML = lista.length ? lista.map(e => `<button type="button" data-cod="${esc(e.cod)}"><b>${esc(e.cod)}</b> · ${esc(e.nome)} <i>${esc(e.cientifico)}</i>${e.doProjeto ? ' <span class="selo">projeto</span>' : ''}</button>`).join('')
+      : (txt.trim() ? '<div class="dica">Nada encontrado na tabela da SEMA.</div>' : '');
+    caixa.hidden = !caixa.innerHTML;
+  };
+  input.addEventListener('input', mostrar);
+  input.addEventListener('focus', () => { if (input.value && !especie(input.value.split(' - ')[0])) mostrar(); });
+  caixa.addEventListener('click', ev => {
+    const b = ev.target.closest('button[data-cod]'); if (!b) return;
+    const e = especie(b.dataset.cod); input.value = rotuloEsp(e); caixa.hidden = true;
+    input.dispatchEvent(new Event('input', { bubbles: true })); aoEscolher?.(e);
+  });
+}
+
 const upa = n => S.projeto.upas.find(u => +u.num === +n);
 const faixaGeo = (u, t, f) => S.projeto.faixas.find(x => +x.upa === +u && +x.ut === +t && +x.faixa === +f);
 const categoria = nome => CATEGORIAS.find(c => c.nome === nome);
@@ -148,8 +203,7 @@ function telaColeta() {
     </div>
     ${S.editando ? `<div class="aviso">Editando a plaqueta ${esc(a.plaqueta)} <button class="link" id="c-cancelar">cancelar</button></div>` : ''}
     <label>Plaqueta<input id="c-plaqueta" type="number" inputmode="numeric" value="${a ? a.plaqueta : proximaPlaqueta()}"></label>
-    <label>Espécie<input id="c-esp" list="lista-esp" autocomplete="off" placeholder="nome popular, científico ou código SEMA" value="${a && especie(a.codEsp) ? esc(rotuloEsp(especie(a.codEsp))) : ''}"></label>
-    <datalist id="lista-esp">${opcoesEsp}</datalist>
+    <label>Espécie<input id="c-esp" autocomplete="off" placeholder="digite o nome ou o código SEMA" value="${a && especie(a.codEsp) ? esc(rotuloEsp(especie(a.codEsp))) : ''}"></label>
     ${a && a.pendenteId ? '<div class="alerta">Espécie a confirmar: a árvore será salva com as fotos e características para identificação.</div>' : ''}
     ${a && (a.fotos?.length || a.caracteres) ? `<div class="dica">Identificação: ${a.fotos?.length || 0} fotos, ${Object.values(a.caracteres || {}).filter(Boolean).length} características.</div>` : ''}
     <button id="c-identificar">Não sei a espécie: identificar</button>
@@ -187,6 +241,7 @@ function telaColeta() {
   });
   document.querySelectorAll('#aba-coleta input, #aba-coleta select').forEach(i => i.oninput = atualizar);
   $('#c-salvar').onclick = salvarArvore;
+  ligarBuscaEspecie($('#c-esp'));
   const trocarFotos = fn => { const atual = lerFormulario(); atual.fotos = fn([...(atual.fotos || [])]); if (S.editando) S.editando = atual; else S.rascunho = atual; telaColeta(); };
   $('#c-foto').onchange = async e => { const tipo = $('#c-tipofoto').value, novas = []; for (const f of e.target.files) novas.push({ tipo, img: await reduzirFoto(f) }); trocarFotos(l => l.concat(novas)); };
   document.querySelectorAll('[data-delfotoc]').forEach(b => b.onclick = () => trocarFotos(l => { l.splice(+b.dataset.delfotoc, 1); return l; }));
@@ -571,7 +626,7 @@ async function iniciar() {
   S.trilhas = await DB.listar('trilhas'); S.fotosMapa = await DB.listar('fotos'); S.mapa = await DB.obterConfig('mapa') || null;
   S.parcelas = await DB.listar('parcelas'); S.amostras = await DB.listar('amostras');
   document.querySelector('nav').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.aba === 'identificar') S.botanica = null; mostrarAba(b.dataset.aba); };
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js');
+  if ('serviceWorker' in navigator && location.protocol !== 'file:' && !NATIVO && !DESKTOP) navigator.serviceWorker.register('sw.js');
   ligarInstalacao();
   const sessao = await AUTH.atual();
   if (sessao) aposLogin(sessao); else telaLogin();
@@ -588,7 +643,7 @@ if (typeof window !== 'undefined') window.addEventListener('DOMContentLoaded', i
 // Instalação como app (celular e computador)
 function ligarInstalacao() {
   const btn = document.getElementById('btn-instalar'), dica = document.getElementById('dica-instalar');
-  const instalado = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const instalado = NATIVO || DESKTOP || matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   if (instalado) return;
   let evento = null;
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); evento = e; btn.hidden = false; });

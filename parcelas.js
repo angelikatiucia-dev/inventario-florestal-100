@@ -162,8 +162,7 @@ function telaParcelaDetalhe(p) {
     <h3>${ed ? `Editando árvore ${ed.plaqueta}` : 'Árvore da parcela'}</h3>
     <div class="linha2"><label>Nº na parcela<input id="pa-plaq" type="number" inputmode="numeric" value="${ed ? ed.plaqueta : prox}"></label>
     ${pmfs ? `<label>Plaqueta do IF 100% (se tiver)<input id="pa-plaqif" type="number" inputmode="numeric" value="${ed?.plaquetaIf ?? ''}"></label>` : `<label>Subparcela<input id="pa-sub" type="number" inputmode="numeric" value="${ed?.sub ?? ''}"></label>`}</div>
-    <label>Espécie<input id="pa-esp" list="lista-esp-p" autocomplete="off" placeholder="em branco = não identificada" value="${ed && especie(ed.codEsp) ? esc(rotuloEsp(especie(ed.codEsp))) : ''}"></label>
-    <datalist id="lista-esp-p">${opcoesEsp}</datalist>
+    <label>Espécie<input id="pa-esp" autocomplete="off" placeholder="nome ou código SEMA (em branco = não identificada)" value="${ed && especie(ed.codEsp) ? esc(rotuloEsp(especie(ed.codEsp))) : ''}"></label>
     <div class="linha2"><label>CAP (cm)<input id="pa-cap" type="number" inputmode="decimal" value="${ed?.cap ?? ''}"></label>
     <label>Altura (m)<input id="pa-alt" type="number" inputmode="decimal" value="${ed?.altura ?? ''}"></label></div>
     ${pmfs ? `<div class="rotulo">Sanidade</div><div class="botoes" id="pa-sf">${[[1, 'Sadia'], [2, 'Doente'], [3, 'Muito doente'], [9, 'Morta']].map(([v, t]) => `<button data-v="${v}" class="${(ed?.sf ?? 1) == v ? 'sel' : ''}">${t}</button>`).join('')}</div>` : ''}
@@ -187,6 +186,7 @@ function telaParcelaDetalhe(p) {
     $('#pa-res').innerHTML = (v ? `<div class="calc">DAP ${br(v.dap, 1)} cm · VCC ${br(v.vcc, 4)} m³ · VSC ${br(v.vsc, 4)} m³</div>` : '') + msgs.join('');
   };
   ['#pa-cap', '#pa-alt'].forEach(s => $(s).oninput = atual); atual();
+  ligarBuscaEspecie($('#pa-esp'));
   if ($('#pa-sf')) $('#pa-sf').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; document.querySelectorAll('#pa-sf button').forEach(x => x.classList.toggle('sel', x === b)); };
   $('#pd-voltar').onclick = () => { S.parcelaAtual = null; S.amostraEditando = null; telaParcelas(); };
   const mostrarGpsP = () => { const g = $('#pd-gps'); if (g) g.textContent = S.gps ? `GPS: ±${Math.round(S.gps.prec)} m` : 'Aguardando GPS…'; };

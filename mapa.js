@@ -157,7 +157,7 @@ function exportarKmz() {
     <Folder><name>Trilhas</name>${trilhas}</Folder><Folder><name>Árvores</name>${arvores}</Folder><Folder><name>Faixas</name>${faixas}</Folder><Folder><name>Fotos</name>${fotos}</Folder></Document></kml>`;
   const bin = src => Uint8Array.from(atob(src.split(',')[1]), c => c.charCodeAt(0));
   const blob = zipar([{ nome: 'doc.kml', dados: kml }, ...S.fotosMapa.map((f, i) => ({ nome: `fotos/foto_${i + 1}.jpg`, dados: bin(f.img) }))]);
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nomeArq('Trilhas_Arvores') + '.kmz'; a.click();
+  baixar(nomeArq('Trilhas_Arvores') + '.kmz', blob, 'application/vnd.google-earth.kmz');
 }
 
 // ---------- desenho ----------

@@ -72,5 +72,10 @@ body.bloqueado > header, body.bloqueado > nav, body.bloqueado > main { visibilit
 .usuario-topo { font-size: 13px; color: #444; white-space: nowrap; }
 tr.inativo { opacity: .5; }
 .clicavel { cursor: pointer; } .clicavel:hover { background: #f0f5ee; }
+.sugestoes-esp { background: #fff; border: 1px solid #b8bdb5; border-radius: 8px; margin-top: 4px; max-height: 320px; overflow-y: auto; box-shadow: 0 4px 14px rgba(0,0,0,.12); }
+.sugestoes-esp button { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid #eee; border-radius: 0; padding: 11px 10px; font-size: 15px; background: #fff; }
+.sugestoes-esp button:active, .sugestoes-esp button:hover { background: #eef5ea; }
+.sugestoes-esp i { color: #666; font-size: 13px; } .sugestoes-esp .dica { padding: 10px; }
+.selo { background: var(--verde2); color: #fff; font-size: 11px; border-radius: 6px; padding: 1px 6px; }
 /* Computador: tela larga */
 @media (min-width: 1000px) { main { max-width: 1100px; } nav { justify-content: center; } nav button { flex: 0 1 140px; font-size: 15px; } header .logo { height: 52px; } .mapa-caixa { height: 72vh; } }
