@@ -20,7 +20,9 @@ const POS = (() => {
   ];
   // art. 24: proibidas de exploração
   const CITES_PROIBIDAS = ['Cedrela fissilis', 'Dipteryx ferrea', 'Dipteryx micrantha', 'Dipteryx charapilla', 'Dipteryx rosea', 'Handroanthus obscurus', 'Handroanthus uleanus', 'Tabebuia fluviatilis', 'Tabebuia pilosa'];
-  const CITES_P = { retPct: 15, retPor100ha: 4, densMinPor100ha: 5, densDapMin: 20, exsicataPct: 3, exsicataMinUt: 4 }; // arts. 9º, 10 e 12
+  // arts. 9º, 10 e 12 com a redação da IN Ibama 5/2025 (revogou o art. 9º, I; exsicatas: 3% até 3 UPAs, 1% acima, mínimo 2 por UT)
+  const CITES_P = { retPct: 15, retPor100ha: 4, densMinPor100ha: 5, densDapMin: 20, exsicataPct: 3, exsicataPctMuitasUpas: 1, exsicataMinUt: 2 };
+  const pctExsicata = upasPmfs => (+upasPmfs > 3 ? CITES_P.exsicataPctMuitasUpas : CITES_P.exsicataPct);
   const citesDe = c => CITES.find(x => x.genero.test(String(c || '').trim()));
   const citesProibida = c => CITES_PROIBIDAS.some(n => String(c || '').toLowerCase().startsWith(n.toLowerCase()));
 
@@ -39,6 +41,7 @@ const POS = (() => {
     abundMinPor100ha: 3,  // CONAMA 406, art. 4º, III: até 3 árv./100 ha acima do DMC = manter todas
     raraPor100ha: 5,      // Decreto MT 1.313/2022, art. 37, §2º: menos de 5 árv./100 ha (todas as inventariadas) = rara, extração vedada
     remPct: 10,           // Decreto MT 1.313/2022, art. 37, §1º: 10% de remanescentes por espécie
+    upasPmfs: 1,          // nº de UPAs do PMFS (IN Ibama 5/2025: exsicatas de 3% até 3 UPAs, 1% acima)
     tipologia: 'aberta',  // IN Ibama 28/2024: 'aberta' (aberta, estacional, savana, campinarana) ou 'densa'
     dmcPadrao: 50,        // cm (CONAMA 406, art. 6º)
     dmmMenos: 15,         // DMM pelo menos 15 cm abaixo do DMC (TR 09)
@@ -138,7 +141,7 @@ const POS = (() => {
 
   // Regras da IN Ibama 28/2024 para ipê, cumaru e cedro (obrigatórias nos POA autorizados a partir de 25/11/2025, art. 21)
   function cites(arv, area, areasUt, p) {
-    const out = [], N = 'IN Ibama 28/2024', tip = p.tipologia === 'densa' ? 'densa' : 'aberta', C = CITES_P;
+    const out = [], N = 'IN Ibama 28/2024 com a IN Ibama 5/2025', tip = p.tipologia === 'densa' ? 'densa' : 'aberta', C = CITES_P;
     const add = (nivel, regra, detalhe, norma) => out.push({ nivel, regra, detalhe, norma: `${N}, ${norma}` });
     const doGrupo = arv.filter(a => citesDe(a.cientifico));
     if (!doGrupo.length) return out;
@@ -155,16 +158,16 @@ const POS = (() => {
       const finos = corte.filter(a => a.dap > 0 && a.dap < dmcE); if (finos.length) dmc.push(`${esp}: ${finos.length} abaixo de ${dmcE} cm (ex.: nº ${finos.slice(0, 4).map(a => a.plaqueta).join(', ')})`);
       const aptas = L.filter(a => a.dap >= dmcE && a.categoria !== 'Toco' && a.categoria !== 'Proibida de corte');
       if (aptas.length && corte.length / aptas.length * 100 > g.intens[tip] + 1e-9) intens.push(`${esp}: ${corte.length} de ${aptas.length} aptas (${fmt(corte.length / aptas.length * 100, 1)}%; máx. ${g.intens[tip]}%)`);
-      // por UT: densidade mínima (DAP ≥ 20 cm), todas mantidas se ≤ 4/100 ha, senão 15% e 4/100 ha
+      // por UT: densidade mínima (DAP ≥ 20 cm) e retenção de 15% com mínimo de 4/100 ha
       const uts = [...new Set(L.map(a => a.ut))];
       for (const ut of uts) {
         const aU = +areasUt[ut] || (uts.length === 1 ? area : 0); if (!aU) { semUt.push(ut); continue; }
         const LU = L.filter(a => a.ut === ut), cU = LU.filter(a => a.categoria === 'Corte').length; if (!cU) continue;
         const d20 = LU.filter(a => a.dap >= C.densDapMin).length / aU * 100;
         if (d20 < C.densMinPor100ha) { dens.push(`${esp} UT ${ut} (${fmt(d20, 2)}/100 ha)`); continue; }
-        const apt = LU.filter(a => a.dap >= dmcE && a.categoria !== 'Toco'), dAp = apt.length / aU * 100, mant = apt.length - cU;
-        const nec = dAp <= C.retPor100ha ? apt.length : Math.ceil(Math.max(apt.length * C.retPct / 100, aU * C.retPor100ha / 100));
-        if (mant < nec) ret.push(`${esp} UT ${ut} (mantidas ${mant} de ${nec}${dAp <= C.retPor100ha ? ', todas: até 4/100 ha' : ''})`);
+        const apt = LU.filter(a => a.dap >= dmcE && a.categoria !== 'Toco'), mant = apt.length - cU;
+        const nec = Math.min(apt.length, Math.ceil(Math.max(apt.length * C.retPct / 100, aU * C.retPor100ha / 100)));
+        if (mant < nec) ret.push(`${esp} UT ${ut} (mantidas ${mant} de ${nec})`);
       }
     }
     add(dmc.length ? 'erro' : 'ok', `CITES: DMC (floresta ${tip})`, dmc.length ? dmc.join('; ') + '.' : `Corte de ipê, cumaru e cedro respeita o DMC da tipologia ${tip}.`, 'arts. 3º a 5º');
@@ -173,14 +176,15 @@ const POS = (() => {
     add(ret.length ? 'erro' : 'ok', 'CITES: árvores mantidas por UT', ret.length ? `Manter ${C.retPct}% e ${C.retPor100ha} árv./100 ha por UT: ${ret.join('; ')}.` : `Mantidas ${C.retPct}% e ${C.retPor100ha} árv./100 ha por UT.`, 'art. 9º');
     if (semUt.length) add('alerta', 'CITES: área das UT', `Informe a área das UT ${[...new Set(semUt)].join(', ')} para conferir a retenção por UT.`, 'art. 9º');
     const nCorte = doGrupo.filter(a => a.categoria === 'Corte'), utsC = [...new Set(nCorte.map(a => a.ut))];
-    if (nCorte.length) add('alerta', 'CITES: exsicatas', `Coletar material botânico de ${exsicatasCites(arv).total} árvore(s) de corte (${C.exsicataPct}% e no mínimo ${C.exsicataMinUt} por UT, em ${utsC.length} UT) e depositar em herbário da Rede Brasileira de Herbários. A lista sai na relação de exsicatas.`, 'art. 12');
+    if (nCorte.length) add('alerta', 'CITES: exsicatas', `Coletar material botânico de ${exsicatasCites(arv, p.upasPmfs).total} árvore(s) de corte (${pctExsicata(p.upasPmfs)}% por ter ${+p.upasPmfs > 3 ? 'mais de' : 'até'} 3 UPAs no PMFS, no mínimo ${C.exsicataMinUt} por UT, em ${utsC.length} UT) e depositar em herbário da Rede Brasileira de Herbários. A lista sai na relação de exsicatas.`, 'art. 12, §2º');
     return out;
   }
   // amostras de exsicata exigidas por UT: 3% das árvores selecionadas para corte, no mínimo 4 por UT
-  function exsicatasCites(arv) {
+  function exsicatasCites(arv, upasPmfs) {
+    const pct = pctExsicata(upasPmfs);
     const corte = arv.filter(a => a.categoria === 'Corte' && citesDe(a.cientifico)), porUt = {};
     for (const a of corte) (porUt[a.ut] ||= []).push(a);
-    const uts = Object.entries(porUt).map(([ut, L]) => ({ ut, n: Math.min(L.length, Math.max(CITES_P.exsicataMinUt, Math.ceil(L.length * CITES_P.exsicataPct / 100))), arvores: L }));
+    const uts = Object.entries(porUt).map(([ut, L]) => ({ ut, n: Math.min(L.length, Math.max(CITES_P.exsicataMinUt, Math.ceil(L.length * pct / 100))), arvores: L }));
     return { uts, total: uts.reduce((s, u) => s + u.n, 0) };
   }
 

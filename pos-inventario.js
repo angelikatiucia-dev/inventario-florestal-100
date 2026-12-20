@@ -212,6 +212,7 @@ async function telaPosInventario() {
       <label>Área líquida da UPA (ha)<input id="pi-area" type="number" step="0.0001" value="${piArea(PI_.upa) || ''}"></label>
       <label>Ciclo de corte (anos)<input data-pp="ciclo" type="number" value="${R.p.ciclo}"></label>
       <label>Fator de forma<input value="${br(piFf(PI_.upa))}" disabled></label>
+      <label>UPAs no PMFS<input data-pp="upasPmfs" type="number" min="1" value="${R.p.upasPmfs}"></label>
       <label>Tipologia (ipê, cumaru e cedro)<select id="pi-tipologia"><option value="aberta" ${R.p.tipologia !== 'densa' ? 'selected' : ''}>Aberta, estacional, savana ou campinarana</option><option value="densa" ${R.p.tipologia === 'densa' ? 'selected' : ''}>Ombrófila densa</option></select></label>
     </div>
     ${R.quadros.uts.length > 1 ? `<div class="rotulo">Área de efetiva exploração por UT (ha), para conferir a intensidade em cada UT</div>
@@ -423,7 +424,7 @@ function listaExsicatas(R) {
   for (const x of motivos.values()) x.arv = R.lista.filter(a => a.nome === x.nome).sort((a, b) => (b.categoria === 'Corte') - (a.categoria === 'Corte')).slice(0, 3);
   // CITES (IN Ibama 28/2024, art. 12): 3% das árvores de corte, no mínimo 4 por UT, espalhadas na UT
   const cites = [];
-  for (const u of POS.exsicatasCites(R.lista).uts) {
+  for (const u of POS.exsicatasCites(R.lista, R.p.upasPmfs).uts) {
     const passo = u.arvores.length / u.n, escolhidas = Array.from({ length: u.n }, (_, i) => u.arvores[Math.floor(i * passo)]);
     const porEsp = {}; for (const a of escolhidas) (porEsp[a.cientifico || a.nome] ||= []).push(a);
     for (const L of Object.values(porEsp)) cites.push({ nome: `${L[0].nome} · UT ${u.ut}`, cientifico: L[0].cientifico, motivos: new Set([`CITES: amostra obrigatória (${L.length} árv.; IN Ibama 28/2024, art. 12)`]), arv: L });
@@ -435,7 +436,7 @@ function docExsicatas(R) {
   return DOCX.documento([
     { p: 'RELAÇÃO DE MATERIAL BOTÂNICO (EXSICATAS) PARA HERBÁRIO', negrito: true, centro: true },
     { p: `${poaValor('imovel') || S.projeto.imovel || ''} · UPA ${R.upa}`, centro: true },
-    { p: 'Espécies CITES (ipê, cumaru e cedro): coletar exsicatas férteis ou material equivalente de 3% das árvores selecionadas para corte, no mínimo 4 por UT, e depositar em herbário da Rede Brasileira de Herbários (IN Ibama 28/2024, art. 12).', justificar: true },
+    { p: 'Espécies CITES (ipê, cumaru e cedro): coletar material botânico de 3% das árvores selecionadas para corte (1% se o PMFS tiver mais de 3 UPAs), no mínimo 2 por UT, distribuídas na UPA, e depositar em herbário da Rede Brasileira de Herbários. O relatório de identificação traz o método, o grau de confiança, a espécie, a coordenada decimal e o nº da árvore no IF 100% (IN Ibama 28/2024 com a IN Ibama 5/2025, art. 12).', justificar: true },
     { p: 'Coletar ramos férteis (flor ou fruto) ou, na falta, ramos estéreis com folhas e casca de cada espécie abaixo, das árvores indicadas, prensar e enviar ao herbário para confirmar a identificação. O número do tombo vai na resposta à SEMA.', justificar: true },
     L.length ? { tabela: [['Espécie', 'Nome científico', 'Motivo', 'Árvores para coleta (nº, categoria, coordenada)', 'Nº do tombo'],
       ...L.map(x => [x.nome, x.cientifico || '[[PREENCHER]]', [...x.motivos].join('; '), x.arv.map(a => `nº ${a.plaqueta} (${a.categoria}${a.lat != null ? `, ${gms(a.lat)} ${gms(a.lon)}` : ''})`).join('\n'), '[[PREENCHER]]'])],
