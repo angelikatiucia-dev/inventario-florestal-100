@@ -37,7 +37,7 @@ async function exAnular(loja, obj, motivo) {
 
 // ---------- tela ----------
 const EX_VISTAS = [
-  ['campo', 'Árvores', () => true], ['repique', 'Repique', () => exPode('repique')], ['patios', 'Esplanadas', () => exPode('baldeio') || exPode('repique') || exPode('romaneio')],
+  ['abertura', 'Abertura (shapes aprovados)', () => S.usuario?.papel === 'admin'], ['mapa', '🗺 Mapa', () => true], ['campo', 'Árvores', () => true], ['repique', 'Repique', () => exPode('repique')], ['patios', 'Esplanadas', () => exPode('baldeio') || exPode('repique') || exPode('romaneio')],
   ['romaneio', 'Romaneio', () => exPode('romaneio')], ['cadastros', 'Clientes e veículos', () => exPode('romaneio')], ['producao', 'Produção', () => true], ['monitor', 'Monitoramento', () => S.usuario?.papel === 'admin'],
   ['config', 'Configurar', () => S.usuario?.papel === 'admin'], ['envio', 'Enviar', () => true],
 ];
@@ -45,7 +45,9 @@ async function telaExploracao() {
   if (!S.eventos) await exCarregar();
   await cadCarregar();
   exP();
-  if (!EX.vista) EX.vista = { repique: 'repique', romaneio: 'romaneio', baldeio: 'patios' }[exFuncao()] || 'campo';
+  // sem a abertura feita, a administradora cai direto nela
+  if (!EX.vista) EX.vista = S.usuario?.papel === 'admin' && !exP().abertura ? 'abertura' : { repique: 'repique', romaneio: 'romaneio', baldeio: 'patios' }[exFuncao()] || 'campo';
+  if (EX.vista === 'mapa') { EX.vista = 'campo'; return mostrarAba('mapa'); }
   const vistas = EX_VISTAS.filter(v => v[2]());
   if (!vistas.some(v => v[0] === EX.vista)) EX.vista = 'campo';
   const pend = exPendentes();
@@ -55,8 +57,8 @@ async function telaExploracao() {
     ${exFuncao() ? '' : '<div class="alerta">Seu usuário não tem função na exploração. Peça à administradora para definir (Projeto → Usuários).</div>'}
     <div id="ex-corpo"></div>`;
   $('#ex-consulta').onclick = exConsultarTora;
-  $('#aba-exploracao .ex-vistas').onclick = e => { const b = e.target.closest('[data-exv]'); if (b) { EX.vista = b.dataset.exv; telaExploracao(); } };
-  ({ campo: exVistaCampo, repique: exVistaRepique, patios: exVistaPatios, romaneio: exVistaRomaneio, producao: exVistaProducao, monitor: exVistaMonitor, config: exVistaConfig, envio: exVistaEnvio, cadastros: cadTela })[EX.vista]();
+  $('#aba-exploracao .ex-vistas').onclick = e => { const b = e.target.closest('[data-exv]'); if (!b) return; if (b.dataset.exv === 'mapa') return mostrarAba('mapa'); EX.vista = b.dataset.exv; telaExploracao(); };
+  ({ campo: exVistaCampo, repique: exVistaRepique, patios: exVistaPatios, romaneio: exVistaRomaneio, producao: exVistaProducao, monitor: exVistaMonitor, config: exVistaConfig, envio: exVistaEnvio, cadastros: cadTela, abertura: exVistaAbertura })[EX.vista]();
 }
 const exCorpo = html => { $('#ex-corpo').innerHTML = html; };
 
@@ -126,6 +128,7 @@ function exCartaoArvore(id) {
     ${acoes}
     ${corte && d != null && d > P.gpsTolAbate && et === 'inventariada' && exPode('motosserra') ? `<div class="alerta">Você está a ${d.toFixed(0)} m da posição da árvore no inventário. Confira a plaqueta antes de marcar.</div>` : ''}
     ${!S.gps && corte && et !== 'repicada' ? '<div class="alerta">Sem GPS: o registro vai sem a posição. Espere o GPS se puder.</div>' : ''}
+    <button class="principal ex-navegar" id="exa-nav">🧭 Navegar até a árvore (GPS)</button>
     <div class="linha2"><button id="exa-mapa">Ver no mapa</button>${podeDesfazer ? `<button id="exa-desfazer" class="perigo">Desfazer último registro</button>` : '<span></span>'}</div>
     ${hist ? `<details><summary class="dica">Histórico</summary><ul class="dica">${hist}</ul></details>` : ''}
   </div>`;
@@ -138,6 +141,7 @@ function exMostrarCartao(el, id, depois) {
   if (b('#exa-motivos')) b('#exa-motivos').onclick = async ev => { const m = ev.target.closest('[data-mot]'); if (!m) return; await exRegistrar('nao_abate', a, { motivo: m.dataset.mot, obs: b('#exa-obs').value }); feito(`Plaqueta ${a.plaqueta}: não abatida (${m.dataset.mot}).`); };
   if (b('#exa-arraste')) b('#exa-arraste').onclick = async () => { const p = b('#exa-patio').value; if (!p) return avisar('Escolha a esplanada.', 'erro'); await exRegistrar('arraste', a, { patio: p }); feito(`Plaqueta ${a.plaqueta} arrastada.`); };
   if (b('#exa-repique')) b('#exa-repique').onclick = () => { EX.repique = null; EX.vista = 'repique'; EX.repiqueArv = id; mostrarAba('exploracao'); };
+  b('#exa-nav').onclick = () => { if (!S.mapa) return avisar('Este aparelho não tem o mapa. Importe o pacote de abertura.', 'erro'); navegarAte(id); };
   b('#exa-mapa').onclick = () => { const r = calcular(a); if (!r.calc) return avisar('Árvore sem posição.', 'erro'); if (!S.mapa) return avisar('Carregue o mapa do projeto na aba Mapa.', 'erro'); MAPA.seguir = false; MAPA.vista = { ...(MAPA.vista || {}), E: r.calc.E, N: r.calc.N, mpp: 0.6 }; S.mapaSel = id; mostrarAba('mapa'); };
   if (b('#exa-desfazer')) b('#exa-desfazer').onclick = async () => {
     const s = exSit()[id], ult = [...(s?.eventos || [])].reverse().find(x => !x.anulado); if (!ult) return;
@@ -186,7 +190,7 @@ function exVistaRepique() {
   if (a.altura > 0 && comp > 2 * a.altura) avisos.push(['alerta', `Soma dos comprimentos (${br(comp, 1)} m) maior que o dobro da altura do inventário (${a.altura} m).`]);
   R.toras.forEach(t => { if (+t.d3 > 0 && +t.d1 > 0 && (+t.d3 + +t.d4) > (+t.d1 + +t.d2)) avisos.push(['alerta', `Tora ${t.codigo}: ponta mais grossa que o pé. Confira.`]); });
   const ocupadas = new Set((S.toras || []).filter(t => !t.anulado).map(t => +t.etiqueta));
-  R.toras.forEach(t => { if (ocupadas.has(+t.etiqueta)) avisos.push(['erro', `Etiqueta ${t.etiqueta} já foi usada em outra tora.`]); if (P.etiquetas.length && t.etiqueta && !EXP.etiquetaGerada(P, +t.etiqueta)) avisos.push(['alerta', `Etiqueta ${t.etiqueta} não está nas faixas geradas no escritório.`]); });
+  R.toras.forEach(t => { if (ocupadas.has(+t.etiqueta)) avisos.push(['erro', `Etiqueta ${t.etiqueta} já foi usada em outra tora.`]); if (P.etiquetas.length && t.etiqueta && !EXP.etiquetaGerada(P, +t.etiqueta)) avisos.push(['erro', `Etiqueta ${t.etiqueta} não está nas faixas geradas no escritório.`]); });
   const nums = R.toras.map(t => +t.etiqueta);
   if (new Set(nums).size !== nums.length) avisos.push(['erro', 'Há etiquetas repetidas nesta árvore.']);
   else if (nums.some((n, i) => i && n !== nums[i - 1] + 1)) avisos.push(['alerta', 'As etiquetas não estão em sequência. Use as etiquetas na ordem, do pé para a ponta.']);
@@ -198,7 +202,7 @@ function exVistaRepique() {
     <p class="dica">Do pé para a ponta: tora A é a do pé. D1 e D2 são os diâmetros cruzados no pé; D3 e D4 na ponta (cm). Fórmula: ${P.formulaVolume === 'media4' ? 'média dos 4 diâmetros' : 'Smalian'}, comprimento ${P.comprimentoVolume}.</p>
     ${R.toras.map((t, i) => `<div class="ex-tora">
       <div class="ex-tora-topo"><b>Tora ${esc(t.codigo)}</b><span>${exVol(t.volume)} m³</span>${R.toras.length > 1 ? `<button class="link perigo" data-tdel="${i}">tirar</button>` : ''}</div>
-      <div class="linha2"><label>Etiqueta (QR)<input data-ti="${i}" data-tk="etiqueta" type="number" inputmode="numeric" value="${esc(t.etiqueta)}"></label><button class="ex-lerqr" data-tqr="${i}">📷 Ler etiqueta</button></div>
+      <div class="linha2"><label>Nº da etiqueta pregada na tora<input data-ti="${i}" data-tk="etiqueta" type="number" inputmode="numeric" value="${esc(t.etiqueta)}" placeholder="${i ? '' : 'próxima livre: ' + EXP.proximaEtiqueta(S.toras || [], P)}"></label><button class="ex-lerqr" data-tqr="${i}">📷 Ler etiqueta</button></div>
       <div class="ex-diam">${campo(i, 'd1', 'D1 pé')}${campo(i, 'd2', 'D2 pé')}${campo(i, 'd3', 'D3 ponta')}${campo(i, 'd4', 'D4 ponta')}</div>
       <div class="linha2">${campo(i, 'compFlorestal', 'Comp. florestal (m)', '0.01')}${campo(i, 'compComercial', 'Comp. comercial (m)', '0.01')}</div></div>`).join('')}
     <button id="exr-mais">+ Tora ${EXP.letra(R.toras.length)}</button>
@@ -208,11 +212,11 @@ function exVistaRepique() {
     <button class="link" id="exr-cancelar">cancelar e voltar</button>
     <p class="dica">Todas as seções da árvore são lançadas de uma vez, na hora do repique. Depois de salvar, só a administradora pode corrigir.</p>`);
   const reler = () => { const y = scrollY; exVistaRepique(); scrollTo(0, y); };
-  $('#ex-corpo').querySelectorAll('[data-tk]').forEach(inp => inp.onchange = () => { R.toras[+inp.dataset.ti][inp.dataset.tk] = inp.dataset.tk === 'etiqueta' ? (num(inp.value) ?? '') : num(inp.value); reler(); });
+  $('#ex-corpo').querySelectorAll('[data-tk]').forEach(inp => inp.onchange = () => { const i = +inp.dataset.ti; R.toras[i][inp.dataset.tk] = inp.dataset.tk === 'etiqueta' ? (num(inp.value) ?? '') : num(inp.value); if (inp.dataset.tk === 'etiqueta') exSequenciarEtiquetas(R.toras, i); reler(); });
   $('#exr-patio').onchange = e => { R.patio = e.target.value; };
-  $('#exr-mais').onclick = () => { R.toras.push(exNovaTora(R.toras)); reler(); };
+  $('#exr-mais').onclick = () => { const ant = R.toras[R.toras.length - 1]; R.toras.push(exNovaTora(R.toras)); if (ant && +ant.etiqueta) R.toras[R.toras.length - 1].etiqueta = +ant.etiqueta + 1; reler(); };
   $('#ex-corpo').querySelectorAll('[data-tdel]').forEach(b => b.onclick = () => { R.toras.splice(+b.dataset.tdel, 1); reler(); });
-  $('#ex-corpo').querySelectorAll('[data-tqr]').forEach(b => b.onclick = async () => { const txt = await lerQr(); const n = EXP.lerEtiqueta(txt); if (n == null) return; R.toras[+b.dataset.tqr].etiqueta = n; reler(); });
+  $('#ex-corpo').querySelectorAll('[data-tqr]').forEach(b => b.onclick = async () => { const txt = await lerQr(); const n = EXP.lerEtiqueta(txt); if (n == null) return; R.toras[+b.dataset.tqr].etiqueta = n; exSequenciarEtiquetas(R.toras, +b.dataset.tqr); reler(); });
   $('#exr-cancelar').onclick = () => { EX.repique = null; exVistaRepique(); };
   $('#exr-salvar').onclick = async () => {
     if (!R.patio) return avisar('Escolha a esplanada.', 'erro');
@@ -229,9 +233,12 @@ function exVistaRepique() {
     exAvisoRede(); avisar(`${R.toras.length} toras da árvore ${a.plaqueta} salvas (${exVol(vol)} m³).`); EX.repique = null; exVistaRepique();
   };
 }
-function exNovaTora(lista) {
-  const P = exP(), usadas = [...(S.toras || []), ...lista.map(t => ({ etiqueta: t.etiqueta }))];
-  return { etiqueta: EXP.proximaEtiqueta(usadas, P), d1: null, d2: null, d3: null, d4: null, compFlorestal: null, compComercial: null };
+// A etiqueta é impressa no escritório: o repique digita (ou lê) o número da etiqueta pregada na tora.
+// Digitada a da tora A, as seguintes ainda vazias recebem os números em sequência (do pé para a ponta).
+function exNovaTora() { return { etiqueta: '', d1: null, d2: null, d3: null, d4: null, compFlorestal: null, compComercial: null }; }
+function exSequenciarEtiquetas(toras, i) {
+  const base = +toras[i]?.etiqueta; if (!base) return;
+  for (let j = i + 1; j < toras.length; j++) if (!toras[j].etiqueta) toras[j].etiqueta = base + (j - i); else break;
 }
 
 // ----- Esplanadas e baldeio -----
@@ -514,12 +521,14 @@ function exVistaMonitor() {
   if (typeof monTela === 'function') monTela($('#mon-sat'));
 }
 
+// ----- Abertura (administradora): AUTEX, detentor e shapes aprovados -----
+function exVistaAbertura() { exCorpo(abHtml()); abLigar(exVistaAbertura); }
+
 // ----- Configurar (administradora) -----
 function exVistaConfig() {
   const P = exP(), corte = {}; exArvores().forEach(a => { if (a.categoria === 'Corte') { const l = corte[a.codEsp] = corte[a.codEsp] || { n: 0, v: 0, s: 0 }; l.n++; l.v += a.vcc || 0; l.s += a.vsc || 0; } });
   const esplMapa = S.mapa?.camadas?.find(c => c.id === 'esplanadas');
   exCorpo(`
-    ${abHtml()}
     <h3>Esplanadas (pátios)</h3>
     <table class="lista"><tr><th>Nome</th><th>Tipo</th><th></th></tr>${P.patios.map((p, i) => `<tr><td><input data-pn="${i}" value="${esc(p.nome)}"></td><td><select data-pt="${i}"><option value="secundaria">secundária</option><option value="central" ${p.tipo === 'central' ? 'selected' : ''}>central</option></select></td><td><button class="link perigo" data-pdel="${i}">tirar</button></td></tr>`).join('')}</table>
     <div class="linha2"><button id="exc-padd">+ Esplanada</button>${esplMapa ? `<button id="exc-pmapa">Trazer as ${esplMapa.feicoes.length} do mapa</button>` : '<span class="dica">Carregue o mapa para trazer as esplanadas.</span>'}</div>
@@ -546,7 +555,6 @@ function exVistaConfig() {
     ${P.etiquetas.length ? `<table class="lista"><tr><th>De</th><th>Até</th><th>Gerada em</th><th></th></tr>${P.etiquetas.map((f, i) => `<tr><td>${f.de}</td><td>${f.ate}</td><td>${new Date(f.data).toLocaleDateString('pt-BR')}</td><td><button class="link" data-ereimp="${i}">reimprimir</button></td></tr>`).join('')}</table>` : ''}`);
   const salvar = async () => { await salvarProjeto(); };
   const reler = () => exVistaConfig();
-  abLigar(reler);
   $('#ex-corpo').querySelectorAll('[data-pn]').forEach(i => i.onchange = async () => { P.patios[+i.dataset.pn].nome = i.value; await salvar(); });
   $('#ex-corpo').querySelectorAll('[data-pt]').forEach(i => i.onchange = async () => { P.patios[+i.dataset.pt].tipo = i.value; await salvar(); });
   $('#ex-corpo').querySelectorAll('[data-pdel]').forEach(b => b.onclick = async () => {
@@ -602,7 +610,7 @@ async function lerQr() {
   if (!det) await carregarScript('vendor/qr/jsQR.js').catch(() => null);
   return new Promise(ok => {
     const cx = document.createElement('div'); cx.className = 'qr-tela';
-    cx.innerHTML = `<video playsinline muted></video><div class="qr-mira"></div><div class="qr-barra"><label class="botao-foto">📷 Foto da etiqueta<input type="file" accept="image/*" capture="environment" hidden></label><button>Fechar</button></div><div class="qr-msg">Aponte a câmera para a etiqueta</div>`;
+    cx.innerHTML = `<video playsinline muted></video><div class="qr-mira"></div><div class="qr-barra"><label class="botao-foto">📷 Foto da etiqueta<input type="file" accept="image/*" capture="environment" hidden></label><button>Fechar</button></div><form class="qr-digitar"><input type="number" inputmode="numeric" placeholder="ou digite o nº da etiqueta"><button>OK</button></form><div class="qr-msg">Aponte a câmera para a etiqueta</div>`;
     document.body.appendChild(cx);
     const video = cx.querySelector('video'), cv = document.createElement('canvas'), g = cv.getContext('2d', { willReadFrequently: true });
     let fim = false, stream = null;
@@ -614,7 +622,8 @@ async function lerQr() {
         const r = jsQR(g.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height); return r?.data || null; }
       return null;
     };
-    cx.querySelector('button').onclick = () => terminar(null);
+    cx.querySelector('.qr-barra button').onclick = () => terminar(null);
+    cx.querySelector('.qr-digitar').onsubmit = e => { e.preventDefault(); const v = +e.target.querySelector('input').value; if (v > 0) terminar(EXP.textoQr(v)); };
     cx.querySelector('input').onchange = async e => { const f = e.target.files[0]; if (!f) return; const img = new Image(); img.src = URL.createObjectURL(f); await img.decode().catch(() => null);
       const v = await decodificar(img); if (v) terminar(v); else cx.querySelector('.qr-msg').textContent = 'Não li o código na foto. Tente de novo mais perto.'; };
     navigator.mediaDevices?.getUserMedia({ video: { facingMode: 'environment' } }).then(s => {
@@ -630,7 +639,7 @@ async function exConsultarTora() {
   if (!S.eventos) await exCarregar();
   const n = EXP.lerEtiqueta(await lerQr()); if (n == null) return;
   const t = (S.toras || []).find(x => +x.etiqueta === n && !x.anulado);
-  if (!t) return avisar(`Etiqueta ${n} ainda não foi usada no repique.`, 'erro');
+  if (!t) return avisar(EXP.etiquetaGerada(exP(), n) ? `Etiqueta ${n} foi impressa no escritório e ainda está livre: nenhuma tora foi lançada com ela.` : `Etiqueta ${n} não está em nenhuma faixa impressa no escritório.`, 'erro');
   const a = exArvores().find(x => x.id === t.arvoreId) || {}, P = exP(), rom = (S.romaneios || []).find(m => !m.anulado && m.toras.includes(t.id));
   const cx = document.createElement('div'); cx.className = 'qr-tela qr-info';
   cx.innerHTML = `<div class="ex-ficha"><div class="ex-ficha-topo"><b class="ex-plaq">${esc(t.codigo)}</b><span>Etiqueta ${t.etiqueta}</span></div>
@@ -643,7 +652,7 @@ async function exConsultarTora() {
 }
 
 // ---------- envio ao escritório (sem servidor: pacote por WhatsApp, e-mail ou cabo) ----------
-function exPendentes() { return [...(S.eventos || []), ...(S.toras || []), ...(S.romaneios || []), ...(S.clientes || []), ...(S.veiculos || [])].filter(x => !x.enviado).length; }
+function exPendentes() { return [...(S.eventos || []), ...(S.toras || []), ...(S.romaneios || []), ...(S.clientes || []), ...(S.veiculos || []), ...(S.trilhas || []).filter(t => t.fim)].filter(x => !x.enviado).length; }
 function exAvisoRede() {
   const n = exPendentes(), b = $('#ex-rede'); if (!b) return;
   b.hidden = !(n && navigator.onLine); b.innerHTML = `Internet disponível: ${n} registro(s) da exploração para mandar ao escritório. <button class="link" id="ex-rede-ir">Enviar agora</button>`;
@@ -663,10 +672,10 @@ function exVistaEnvio() {
     ${admin ? `<h3>Mandar o projeto para a equipe</h3><p class="dica">Os celulares da exploração precisam das árvores do inventário, do mapa e da configuração (esplanadas, etiquetas). Mande o backup do projeto (aba Exportar) e o pacote do mapa, e um pacote com tudo da exploração para a equipe ver o que já foi feito.</p>` : ''}`);
   const gerar = async soNovos => {
     const sel = l => (l || []).filter(x => !soNovos || !x.enviado);
-    const pac = { tipo: 'florest-exploracao', versao: 1, data: new Date().toISOString(), de: S.usuario?.login, nome: S.usuario?.nome, imovel: S.projeto.imovel, eventos: sel(S.eventos), toras: sel(S.toras), romaneios: sel(S.romaneios), clientes: sel(S.clientes), veiculos: sel(S.veiculos), explo: admin ? exP() : undefined };
-    const total = pac.eventos.length + pac.toras.length + pac.romaneios.length + pac.clientes.length + pac.veiculos.length; if (!total) return avisar('Nada novo para enviar.', 'erro');
+    const pac = { tipo: 'florest-exploracao', versao: 1, data: new Date().toISOString(), de: S.usuario?.login, nome: S.usuario?.nome, imovel: S.projeto.imovel, eventos: sel(S.eventos), toras: sel(S.toras), romaneios: sel(S.romaneios), clientes: sel(S.clientes), veiculos: sel(S.veiculos), trilhas: sel((S.trilhas || []).filter(t => t.fim)), explo: admin ? exP() : undefined };
+    const total = pac.eventos.length + pac.toras.length + pac.romaneios.length + pac.clientes.length + pac.veiculos.length + pac.trilhas.length; if (!total) return avisar('Nada novo para enviar.', 'erro');
     baixar(nomeArq('Exploracao_' + (S.usuario?.login || 'aparelho') + '_' + new Date().toTimeString().slice(0, 5).replace(':', 'h')) + '.json', JSON.stringify(pac), 'application/json');
-    for (const [loja, l] of [['exploracao', pac.eventos], ['toras', pac.toras], ['romaneios', pac.romaneios], ['clientes', pac.clientes], ['veiculos', pac.veiculos]]) for (const x of l) if (!x.enviado) { x.enviado = true; await DB.salvar(loja, x); }
+    for (const [loja, l] of [['exploracao', pac.eventos], ['toras', pac.toras], ['romaneios', pac.romaneios], ['clientes', pac.clientes], ['veiculos', pac.veiculos], ['trilhas', pac.trilhas]]) for (const x of l) if (!x.enviado) { x.enviado = true; await DB.salvar(loja, x); }
     avisar(`${total} registro(s) no pacote.`); exVistaEnvio(); exAvisoRede();
   };
   $('#exe-enviar').onclick = () => gerar(true); $('#exe-tudo').onclick = () => gerar(false);
@@ -681,9 +690,9 @@ async function exReceberPacote(d) {
   if (d.tipo !== 'florest-exploracao') throw new Error('Arquivo não é um pacote da exploração.');
   if (!S.eventos) await exCarregar();
   await cadCarregar();
-  let n = 0; const quando = x => x.alteradoEm || x.data || '';
-  for (const [loja, chave] of [['exploracao', 'eventos'], ['toras', 'toras'], ['romaneios', 'romaneios'], ['clientes', 'clientes'], ['veiculos', 'veiculos']]) {
-    const meus = S[chave];
+  let n = 0; const quando = x => x.alteradoEm || x.data || x.fim || '';
+  for (const [loja, chave] of [['exploracao', 'eventos'], ['toras', 'toras'], ['romaneios', 'romaneios'], ['clientes', 'clientes'], ['veiculos', 'veiculos'], ['trilhas', 'trilhas']]) {
+    const meus = S[chave] || (S[chave] = []);
     for (const x of d[chave] || []) {
       const i = meus.findIndex(y => y.id === x.id);
       if (i >= 0 && quando(meus[i]) >= quando(x)) continue;
