@@ -1,7 +1,7 @@
 {
   "name": "florest-inventario",
   "productName": "Florest Inventário",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "Florest · Inventário Florestal 100%",
   "author": "Florest",
   "main": "electron/main.js",
@@ -72,9 +72,10 @@
       ],
       "icon": "build/icon.png",
       "category": "public.app-category.productivity",
-      "identity": "-",
+      "identity": null,
       "hardenedRuntime": false,
       "gatekeeperAssess": false
-    }
+    },
+    "afterPack": "./assinar-mac.js"
   }
 }
