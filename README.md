@@ -167,3 +167,9 @@ Cada tora tem etiqueta (número ou QR), árvore-mãe, seção (A, B, C… do pé
 - **Volume comercial** = (média de D3 e D4)² × comprimento comercial × 0,7854 ÷ 10.000
 
 O fator de forma (0,7) e o volume que vale no romaneio, no SISFLORA, na NF e na comissão (comercial, por padrão) ficam em Configurar. As planilhas trazem as colunas VOL_FLORESTAL_M3 e VOL_COMERCIAL_M3.
+
+## 1.0.15
+
+- A aba Repique passou a se chamar **🪵 Lançamento das toras** e mostra a lista de todas as toras lançadas (etiqueta, árvore-mãe, seção, D1 a D4, comprimentos, volume florestal e comercial).
+- No escritório, a administradora pode lançar as toras de qualquer árvore de corte, mesmo sem o abate marcado no campo; o app registra o abate e o arraste junto (sem operador, fora da comissão).
+- Os instaladores saem mesmo quando o GitHub fica sem máquina Mac; o .dmg entra na mesma versão depois.

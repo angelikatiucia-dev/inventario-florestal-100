@@ -178,7 +178,7 @@ const EXP = (() => {
     for (const e of eventos) {
       if (e.anulado || !dentro(e.data) || (e.tipo !== 'abate' && e.tipo !== 'arraste')) continue;
       const st = sit[e.arvoreId]; if (e.tipo === 'abate' ? st?.abate?.id !== e.id : st?.arraste?.id !== e.id) continue;
-      if (e.tipo === 'arraste' && e.automatico) continue;   // arraste lançado pelo repique, sem operador de arraste
+      if (e.automatico) continue;   // abate ou arraste lançado junto com as toras (escritório/repique), sem operador
       const a = porId[e.arvoreId], medido = volToras[e.arvoreId], prov = !(medido > 0), m3 = prov ? (a?.vcc || 0) : medido;
       somar(quem(e), e.tipo === 'abate' ? 'motosserra' : 'arraste', e.operadorNome || e.nome || e.login, m3, prov, { data: e.data, plaqueta: e.plaqueta, codEsp: a?.codEsp, tora: '' });
     }
