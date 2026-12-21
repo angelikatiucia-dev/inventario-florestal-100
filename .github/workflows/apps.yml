@@ -98,8 +98,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: mac, path: nativo/dist/*.dmg }
 
+  # o Mac às vezes fica na fila por falta de máquina no GitHub: a versão sai com Android e Windows
+  # e o .dmg entra depois (job mac-anexar), quando a máquina Mac aparecer ou o job for re-executado
   publicar:
     needs: [android, windows, mac]
+    if: ${{ !cancelled() && needs.android.result == 'success' && needs.windows.result == 'success' }}
+    outputs: { versao: '${{ steps.v.outputs.versao }}' }
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -122,5 +126,17 @@ jobs:
           body: |
             **Celular Android:** baixe `Florest-Inventario-Android.apk` no celular e abra. Se pedir, permita "instalar apps desta fonte".
             **Windows:** `Florest-Inventario-...-win-x64.exe` (instalador) ou `...-portatil.exe` (abre sem instalar).
-            **Mac:** `Florest-Inventario-...-mac-universal.dmg`. Na primeira vez: clique com o botão direito no app → Abrir.
+            **Mac:** `...-mac-arm64.dmg` (chip M1 a M4) ou `...-mac-x64.dmg` (Intel). Arraste para Aplicativos; se o Mac bloquear, rode no Terminal `xattr -cr "/Applications/Florest Inventario.app"`. Se o Mac ainda não aparecer aqui, ele entra em seguida.
             Os dados ficam em cada aparelho. Use Exportar → backup para juntar no escritório.
+
+  mac-anexar:
+    needs: [mac, publicar]
+    if: ${{ !cancelled() && needs.mac.result == 'success' && needs.publicar.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: mac, path: mac }
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.publicar.outputs.versao }}
+          files: mac/*

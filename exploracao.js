@@ -57,7 +57,7 @@ async function exAnular(loja, obj, motivo) {
 
 // ---------- tela ----------
 const EX_VISTAS = [
-  ['abertura', 'Abertura (shapes aprovados)', () => S.usuario?.papel === 'admin'], ['mapa', '🗺 Mapa', () => true], ['campo', 'Árvores', () => true], ['repique', 'Repique', () => exPode('repique')], ['patios', 'Esplanadas', () => exPode('baldeio') || exPode('repique') || exPode('romaneio')],
+  ['abertura', 'Abertura (shapes aprovados)', () => S.usuario?.papel === 'admin'], ['mapa', '🗺 Mapa', () => true], ['campo', 'Árvores', () => true], ['repique', '🪵 Lançamento das toras', () => exPode('repique')], ['patios', 'Esplanadas', () => exPode('baldeio') || exPode('repique') || exPode('romaneio')],
   ['romaneio', 'Romaneio', () => exPode('romaneio')], ['cadastros', 'Clientes e veículos', () => exPode('romaneio')], ['producao', 'Produção', () => true], ['equipe', 'Colaboradores (R$/m³)', () => S.usuario?.papel === 'admin'], ['monitor', 'Monitoramento', () => S.usuario?.papel === 'admin'],
   ['config', 'Configurar', () => S.usuario?.papel === 'admin'], ['envio', 'Enviar', () => true],
 ];
@@ -191,9 +191,14 @@ function exVistaRepique() {
   if (!R || !a) {
     exCorpo(`<label>Plaqueta da árvore que chegou na esplanada<input id="exr-plaq" type="number" inputmode="numeric"></label>
       <button class="principal" id="exr-abrir">Abrir repique</button>
+      ${S.usuario?.papel === 'admin' ? '<p class="dica">No escritório você pode lançar as toras de qualquer árvore de corte, mesmo sem o abate marcado no campo.</p>' : ''}
       <h3>Na esplanada, aguardando repique (${fila.length})</h3>
       <table class="lista"><tr><th>Plaq.</th><th>Espécie</th><th>VCC inv.</th><th>Esplanada</th></tr>
       ${fila.map(x => `<tr class="clicavel" data-exrep="${x.id}"><td><b>${x.plaqueta}</b></td><td>${esc(exNomeEsp(x.codEsp))}</td><td>${br(x.vcc, 2)}</td><td>${esc(EXP.patio(P, sit[x.id].arraste?.patio)?.nome || '')}</td></tr>`).join('')}</table>`);
+    const lanc = (S.toras || []).filter(t => !t.anulado).sort((x, y) => String(y.data).localeCompare(String(x.data)));
+    $('#ex-corpo').insertAdjacentHTML('beforeend', `<h3>Toras lançadas (${lanc.length})</h3>
+      <div style="overflow-x:auto"><table class="lista ex-lanc"><tr><th>Etiqueta</th><th>Árvore-mãe</th><th>Seção</th><th>Espécie</th><th>D1</th><th>D2</th><th>D3</th><th>D4</th><th>C. flor.</th><th>C. com.</th><th>Vol. flor.</th><th>Vol. com.</th><th>Data</th></tr>
+      ${lanc.slice(0, 300).map(t => `<tr><td>${t.etiqueta}</td><td>${t.plaqueta}</td><td>${esc(t.secao)}</td><td>${esc(exNomeEsp(t.codEsp))}</td><td>${t.d1 ?? ''}</td><td>${t.d2 ?? ''}</td><td>${t.d3 ?? ''}</td><td>${t.d4 ?? ''}</td><td>${t.compFlorestal ?? ''}</td><td>${t.compComercial ?? ''}</td><td>${t.volFlorestal != null ? exVol(t.volFlorestal) : '–'}</td><td>${t.volComercial != null ? exVol(t.volComercial) : '–'}</td><td>${new Date(t.data).toLocaleDateString('pt-BR')}</td></tr>`).join('') || '<tr><td colspan="13">Nenhuma tora lançada ainda.</td></tr>'}</table></div>`);
     const abrir = id => { EX.repiqueArv = id; exVistaRepique(); };
     $('#exr-abrir').onclick = () => { const p = $('#exr-plaq').value, x = S.arvores.find(y => String(y.plaqueta) === p); if (!x) return avisar('Plaqueta não está no inventário.', 'erro'); abrir(x.id); };
     $('#ex-corpo table').onclick = e => { const tr = e.target.closest('[data-exrep]'); if (tr) abrir(tr.dataset.exrep); };
@@ -206,7 +211,8 @@ function exVistaRepique() {
   const avisos = [];
   if (a.categoria !== 'Corte') avisos.push(['erro', `A plaqueta ${a.plaqueta} é ${a.categoria}: não é árvore de corte.`]);
   if (ja) avisos.push(['erro', `Esta árvore já foi repicada (${s.toras.length} toras). Para corrigir, a administradora anula as toras no Monitoramento.`]);
-  if (et === 'inventariada' || et === 'nao_abatida') avisos.push(['erro', 'Esta árvore não foi marcada como abatida.']);
+  const admin = S.usuario?.papel === 'admin';
+  if (et === 'inventariada' || et === 'nao_abatida') avisos.push(admin ? ['alerta', 'Esta árvore não foi marcada como abatida no campo. Ao salvar, o app registra o abate e o arraste junto com o lançamento (lançamento pelo escritório).'] : ['erro', 'Esta árvore não foi marcada como abatida.']);
   else if (et === 'abatida') avisos.push(['alerta', 'Esta árvore não foi marcada como arrastada. O repique vai registrar a chegada na esplanada.']);
   if (a.vcc > 0 && volCmp > a.vcc * (1 + P.volTolArvorePct / 100)) avisos.push(['alerta', `Volume ${mt ? 'florestal ' : ''}das toras (${exVol(volCmp)} m³) acima do inventariado (${exVol(a.vcc)} m³) em ${((volCmp / a.vcc - 1) * 100).toFixed(0)}%.`]);
   if (a.altura > 0 && comp > 2 * a.altura) avisos.push(['alerta', `Soma dos comprimentos (${br(comp, 1)} m) maior que o dobro da altura do inventário (${a.altura} m).`]);
@@ -253,7 +259,8 @@ function exVistaRepique() {
     }
     if ($('#exr-ok') && !$('#exr-ok').checked) return avisar('Marque que conferiu os alertas.', 'erro');
     const op = exOperadorEscolhido('repique'); if (!op) return;
-    if (et === 'abatida') await exRegistrar('arraste', a, { patio: R.patio, automatico: true });
+    if (et === 'inventariada' || et === 'nao_abatida') await exRegistrar('abate', a, { automatico: true, obs: 'lançado pelo escritório junto com as toras' });
+    if (et !== 'arrastada') await exRegistrar('arraste', a, { patio: R.patio, automatico: true });
     const agora = new Date().toISOString(), eu = exEu(), gps = exGps();
     for (const t of R.toras) {
       const tora = { id: uid(), arvoreId: a.id, plaqueta: a.plaqueta, codEsp: a.codEsp, secao: t.secao, codigo: t.codigo, etiqueta: +t.etiqueta,
