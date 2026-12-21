@@ -57,9 +57,9 @@ async function exAnular(loja, obj, motivo) {
 
 // ---------- tela ----------
 const EX_VISTAS = [
-  ['abertura', 'Abertura (shapes aprovados)', () => S.usuario?.papel === 'admin'], ['mapa', '🗺 Mapa', () => true], ['campo', 'Árvores', () => true], ['repique', '🪵 Lançamento das toras', () => exPode('repique')], ['patios', 'Esplanadas', () => exPode('baldeio') || exPode('repique') || exPode('romaneio')],
-  ['romaneio', 'Romaneio', () => exPode('romaneio')], ['cadastros', 'Clientes e veículos', () => exPode('romaneio')], ['producao', 'Produção', () => true], ['equipe', 'Colaboradores (R$/m³)', () => S.usuario?.papel === 'admin'], ['monitor', 'Monitoramento', () => S.usuario?.papel === 'admin'],
-  ['config', 'Configurar', () => S.usuario?.papel === 'admin'], ['envio', 'Enviar', () => true],
+  ['abertura', '📂 Abertura (shapes aprovados)', () => S.usuario?.papel === 'admin'], ['mapa', '🗺 Mapa', () => true], ['campo', '🌳 Árvores', () => true], ['repique', '🪵 Lançamento das toras', () => exPode('repique')], ['patios', '🚛 Esplanadas', () => exPode('baldeio') || exPode('repique') || exPode('romaneio')],
+  ['romaneio', '📋 Romaneio', () => exPode('romaneio')], ['cadastros', '🏭 Clientes e veículos', () => exPode('romaneio')], ['producao', '💰 Produção', () => true], ['equipe', '👷 Colaboradores (R$/m³)', () => S.usuario?.papel === 'admin'], ['monitor', '🛰 Monitoramento', () => S.usuario?.papel === 'admin'],
+  ['config', '⚙️ Configurar', () => S.usuario?.papel === 'admin'], ['envio', '📡 Enviar', () => true],
 ];
 async function telaExploracao() {
   if (!S.eventos) await exCarregar();
