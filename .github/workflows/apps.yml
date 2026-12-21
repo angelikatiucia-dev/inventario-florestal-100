@@ -101,7 +101,7 @@ jobs:
   # o Mac às vezes fica na fila por falta de máquina no GitHub: a versão sai com Android e Windows
   # e o .dmg entra depois (job mac-anexar), quando a máquina Mac aparecer ou o job for re-executado
   publicar:
-    needs: [android, windows, mac]
+    needs: [android, windows]
     if: ${{ !cancelled() && needs.android.result == 'success' && needs.windows.result == 'success' }}
     outputs: { versao: '${{ steps.v.outputs.versao }}' }
     runs-on: ubuntu-latest
