@@ -57,7 +57,7 @@ async function exAnular(loja, obj, motivo) {
 
 // ---------- tela ----------
 const EX_VISTAS = [
-  ['abertura', '📂 Abertura (shapes aprovados)', () => S.usuario?.papel === 'admin'], ['mapa', '🗺 Mapa', () => true], ['campo', '🌳 Árvores', () => true], ['repique', '🪵 Lançamento das toras', () => exPode('repique')], ['patios', '🚛 Esplanadas', () => exPode('baldeio') || exPode('repique') || exPode('romaneio')],
+  ['abertura', '📂 Abertura (shapes aprovados)', () => S.usuario?.papel === 'admin'], ['mapa', '🗺 Mapa', () => true], ['campo', '🪓 Abater árvores', () => exPode('motosserra') || exPode('arraste')], ['repique', '🪵 Lançamento das toras', () => exPode('repique')], ['patios', '🚛 Esplanadas', () => exPode('baldeio') || exPode('repique') || exPode('romaneio')],
   ['romaneio', '📋 Romaneio', () => exPode('romaneio')], ['cadastros', '🏭 Clientes e veículos', () => exPode('romaneio')], ['producao', '💰 Produção', () => true], ['equipe', '👷 Colaboradores (R$/m³)', () => S.usuario?.papel === 'admin'], ['monitor', '🛰 Monitoramento', () => S.usuario?.papel === 'admin'],
   ['config', '⚙️ Configurar', () => S.usuario?.papel === 'admin'], ['envio', '📡 Enviar', () => true],
 ];
@@ -72,11 +72,11 @@ async function telaExploracao() {
   if (!vistas.some(v => v[0] === EX.vista)) EX.vista = 'campo';
   const pend = exPendentes();
   $('#aba-exploracao').innerHTML = `
-    <div class="botoes ex-vistas">${vistas.map(([id, nome]) => `<button data-exv="${id}" class="${EX.vista === id ? 'sel' : ''}">${nome}${id === 'envio' && pend ? ` (${pend})` : ''}</button>`).join('')}<button id="ex-consulta">📷 Ler etiqueta</button></div>
+    <div class="botoes ex-vistas">${vistas.map(([id, nome]) => `<button data-exv="${id}" class="${EX.vista === id ? 'sel' : ''}">${nome}${id === 'envio' && pend ? ` (${pend})` : ''}</button>`).join('')}${exPode('repique') || exPode('baldeio') || exPode('romaneio') ? '<button id="ex-consulta">📷 Ler etiqueta</button>' : ''}</div>
     ${!S.arvores.length ? '<div class="alerta">Este aparelho não tem as árvores do inventário. Importe o backup do inventário (aba Exportar) ou o pacote da exploração (Enviar → Receber).</div>' : ''}
     ${exFuncao() ? '' : '<div class="alerta">Seu usuário não tem função na exploração. Peça à administradora para definir (Projeto → Usuários).</div>'}
     <div id="ex-corpo"></div>`;
-  $('#ex-consulta').onclick = exConsultarTora;
+  if ($('#ex-consulta')) $('#ex-consulta').onclick = exConsultarTora;
   $('#aba-exploracao .ex-vistas').onclick = e => { const b = e.target.closest('[data-exv]'); if (!b) return; if (b.dataset.exv === 'mapa') return mostrarAba('mapa'); EX.vista = b.dataset.exv; EX.doc = null; EX.colab = null; telaExploracao(); };
   ({ campo: exVistaCampo, repique: exVistaRepique, patios: exVistaPatios, romaneio: exVistaRomaneio, producao: exVistaProducao, monitor: exVistaMonitor, config: exVistaConfig, envio: exVistaEnvio, cadastros: cadTela, abertura: exVistaAbertura, equipe: exVistaEquipe })[EX.vista]();
 }
@@ -93,11 +93,11 @@ function exVistaCampo() {
   const corEtapa = { inventariada: '', abatida: 'laranja', nao_abatida: 'cinza', arrastada: 'azul', repicada: '' };
   exCorpo(`
     <div class="cartoes">
-      <div><b>${cont.inventariada}</b>para abater</div><div><b>${cont.abatida}</b>abatidas no chão</div><div><b>${cont.arrastada}</b>na esplanada</div>
-      <div><b>${cont.repicada}</b>repicadas</div><div><b>${cont.nao_abatida}</b>não abatidas</div><div><b>${(S.toras || []).filter(t => !t.anulado).length}</b>toras</div>
+      <div><b>${cont.inventariada}</b>para cortar</div><div><b>${cont.abatida}</b>cortadas (para arrastar)</div><div><b>${cont.arrastada}</b>na esplanada</div>
+      <div><b>${cont.repicada}</b>repicadas</div><div><b>${cont.nao_abatida}</b>não cortadas</div><div><b>${(S.toras || []).filter(t => !t.anulado).length}</b>toras</div>
     </div>
     <div class="linha2"><label>Plaqueta<input id="ex-busca" type="number" inputmode="numeric" value="${esc(EX.busca)}" placeholder="número da plaqueta"></label>
-      <label>Mostrar<select id="ex-etapa">${[['todas', 'Todas'], ['inventariada', 'Corte: para abater'], ['abatida', 'Corte: abatidas (para arrastar)'], ['arrastada', 'Corte: na esplanada'], ['repicada', 'Corte: repicadas'], ['nao_abatida', 'Corte: não abatidas'], ['outras', 'Remanescentes, porta-sementes e proibidas']].map(([v, t]) => `<option value="${v}" ${EX.etapa === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
+      <label>Mostrar<select id="ex-etapa">${[['todas', 'Todas'], ['inventariada', 'Corte: para cortar'], ['abatida', 'Corte: cortadas (para arrastar)'], ['arrastada', 'Corte: na esplanada'], ['repicada', 'Corte: repicadas'], ['nao_abatida', 'Corte: não cortadas'], ['outras', 'Remanescentes, porta-sementes e proibidas']].map(([v, t]) => `<option value="${v}" ${EX.etapa === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
     <label class="confirma"><input type="checkbox" id="ex-perto" ${EX.perto ? 'checked' : ''}> Mais perto de mim primeiro (GPS)</label>
     <div id="ex-card"></div>
     <table class="lista clicavel-linhas"><thead><tr><th>Plaq.</th><th>Espécie</th><th>Cat.</th><th>VCC</th><th>UT/Faixa</th><th>Situação</th>${eu ? '<th>m</th>' : ''}</tr></thead><tbody>
@@ -122,14 +122,14 @@ function exCartaoArvore(id) {
   let acoes = '';
   if (!corte) acoes = `<div class="aviso ex-naocortar"><b>NÃO CORTAR.</b> Esta árvore é <b>${esc(a.categoria)}</b>. Não precisa registrar nada.</div>`;
   else if (et === 'inventariada') {
-    if (exPode('motosserra')) acoes = `${exOperadorHtml('motosserra', 'Operador da motosserra')}<button class="principal" id="exa-abate">✔ Abatida</button>
-      <div class="rotulo">Não vai abater? Informe o motivo</div>
+    if (exPode('motosserra')) acoes = `${exOperadorHtml('motosserra', 'Operador da motosserra')}<button class="principal" id="exa-abate">🪓 ✔ Cortada</button>
+      <div class="rotulo">Não vai cortar? Informe o motivo</div>
       <div class="botoes" id="exa-motivos">${P.motivosNaoAbate.map(m => `<button data-mot="${esc(m)}">${esc(m)}</button>`).join('')}</div>
       <input id="exa-obs" placeholder="observação (opcional)">`;
-    else acoes = '<p class="dica">Aguardando o abate.</p>';
+    else acoes = '<p class="dica">Aguardando o corte (motosserra).</p>';
   } else if (et === 'abatida') {
-    if (exPode('arraste')) acoes = `${exOperadorHtml('arraste', 'Operador do arraste')}<label>Esplanada de destino<select id="exa-patio">${exOpcoesPatio('')}</select></label><button class="principal" id="exa-arraste">✔ Arrastada até a esplanada</button>`;
-    else acoes = '<p class="dica">Abatida. Aguardando o arraste.</p>';
+    if (exPode('arraste')) acoes = `${exOperadorHtml('arraste', 'Operador do arraste')}<label>Esplanada de destino<select id="exa-patio">${exOpcoesPatio('')}</select></label><button class="principal" id="exa-arraste">🚜 ✔ Arrastada para a esplanada</button>`;
+    else acoes = '<p class="dica">Cortada. Aguardando o arraste (trator).</p>';
   } else if (et === 'arrastada') {
     acoes = exPode('repique') ? `<button class="principal" id="exa-repique">Fazer o repique desta árvore</button>` : `<p class="dica">Na esplanada ${esc(EXP.patio(P, s.arraste?.patio)?.nome || '')}. Aguardando o repique.</p>`;
   } else if (et === 'nao_abatida') acoes = `<div class="alerta">Não abatida: ${esc(s.naoAbate.motivo)}${s.naoAbate.obs ? ' · ' + esc(s.naoAbate.obs) : ''}</div>`;

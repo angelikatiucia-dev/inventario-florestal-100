@@ -76,7 +76,7 @@ const EXP = (() => {
     for (const s of Object.values(por)) s.etapa = s.toras?.length ? 'repicada' : s.arraste ? 'arrastada' : s.abate ? 'abatida' : s.naoAbate ? 'nao_abatida' : 'inventariada';
     return por;
   }
-  const ETAPAS = { inventariada: 'Para abater', abatida: 'Abatida (para arrastar)', nao_abatida: 'Não abatida', arrastada: 'Na esplanada (para repicar)', repicada: 'Repicada' };
+  const ETAPAS = { inventariada: 'Para cortar', abatida: 'Cortada (para arrastar)', nao_abatida: 'Não cortada', arrastada: 'Na esplanada (para repicar)', repicada: 'Repicada' };
 
   // "MM-DD" dentro do período restritivo (o período pode virar o ano)
   function noRestritivo(data, p = PARAMETROS()) {

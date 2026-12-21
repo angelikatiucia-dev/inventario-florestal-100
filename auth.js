@@ -144,6 +144,11 @@ function mostrarUsuarioNoTopo() {
   document.querySelector('nav button[data-aba="primeirafase"]').hidden = !ehAdmin;
   // Exploração: todos (cada um vê o que a sua função registra)
   document.querySelector('nav button[data-aba="exploracao"]').hidden = !u;
+  // Cubagem saiu do menu: a medição das toras é feita em Exploração → Lançamento das toras
+  document.querySelector('nav button[data-aba="cubagem"]').hidden = true;
+  // equipe da exploração (usuário de campo com função) vê só o Mapa e a Exploração
+  const soExplo = u && !ehAdmin && !!u.funcao;
+  for (const ab of ['coleta', 'arvores', 'identificar', 'parcelas', 'exportar']) document.querySelector(`nav button[data-aba="${ab}"]`).hidden = soExplo;
 }
 
 // Seção de usuários (só administrador) — fica no topo da aba Projeto.
