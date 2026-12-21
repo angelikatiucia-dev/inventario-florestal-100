@@ -143,7 +143,8 @@ function mostrarUsuarioNoTopo() {
   // 1ª fase: pode ser protocolada antes do inventário 100%
   document.querySelector('nav button[data-aba="primeirafase"]').hidden = !ehAdmin;
   // Exploração: todos (cada um vê o que a sua função registra)
-  document.querySelector('nav button[data-aba="exploracao"]').hidden = !u;
+  // Exploração: administradora e quem tem função na exploração; a equipe do inventário (sem função) não vê
+  document.querySelector('nav button[data-aba="exploracao"]').hidden = !(ehAdmin || u?.funcao);
   // Cubagem saiu do menu: a medição das toras é feita em Exploração → Lançamento das toras
   document.querySelector('nav button[data-aba="cubagem"]').hidden = true;
   // equipe da exploração (usuário de campo com função) vê só o Mapa e a Exploração

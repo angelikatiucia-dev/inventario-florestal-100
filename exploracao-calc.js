@@ -35,7 +35,7 @@ const EXP = (() => {
     ['arraste', 'Operador de arraste (trator)'],
     ['repique', 'Equipe do repique (esplanada)'],
     ['baldeio', 'Baldeio para a esplanada central'],
-    ['romaneio', 'Romaneador (carregamento)'],
+    ['romaneio', 'Operacional (romaneio, NF e GF, comissão)'],
     ['encarregado', 'Encarregado de exploração (tudo)'],
   ];
 
