@@ -146,3 +146,4 @@ a.botao { display: flex; align-items: center; justify-content: center; padding: 
 .mn-galeria { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 8px 0; }
 .mn-cena { display: flex; flex-direction: column; padding: 0; margin: 0; background: #fff; border: 1px solid #ccc; border-radius: 8px; overflow: hidden; text-align: left; font-size: 13px; color: #222; }
 .mn-cena img { width: 100%; aspect-ratio: 1; object-fit: cover; } .mn-cena > span { padding: 6px; }
+tr.total td { background: #eef3ec; }

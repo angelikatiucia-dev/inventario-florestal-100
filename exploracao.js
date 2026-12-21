@@ -6,7 +6,10 @@ const EX = { vista: null, busca: '', etapa: 'todas', perto: false, arvoreSel: nu
 
 // ---------- dados ----------
 // completa os parâmetros que faltam sem trocar o objeto (as telas guardam referência a ele)
-function exP() { const d = EXP.PARAMETROS(), e = S.projeto.explo || (S.projeto.explo = {}); for (const k in d) if (!(k in e)) e[k] = d[k]; return e; }
+function exP() { const d = EXP.PARAMETROS(), e = S.projeto.explo || (S.projeto.explo = {}); for (const k in d) if (!(k in e)) e[k] = d[k];
+  // 1.0.14: fórmula de volume informada pela administradora passa a ser a padrão (uma vez)
+  if (!e.formulaMt) { e.formulaVolume = 'mt'; e.formulaMt = true; }
+  return e; }
 async function exCarregar() {
   S.eventos = await DB.listar('exploracao'); S.toras = await DB.listar('toras'); S.romaneios = await DB.listar('romaneios');
 }
@@ -21,6 +24,23 @@ const exFuncao = () => S.usuario?.papel === 'admin' ? 'encarregado' : (S.usuario
 const exPode = f => { const x = exFuncao(); return x === 'encarregado' || x === f; };
 const exGps = () => S.gps ? { lat: S.gps.lat, lon: S.gps.lon, prec: S.gps.prec } : null;
 const exEu = () => ({ login: S.usuario?.login || '', nome: S.usuario?.nome || '', funcao: exFuncao() });
+// ----- colaboradores (comissão por m³): quem operou a motosserra, o trator do arraste ou fez o repique -----
+const exColabs = ativ => (exP().colaboradores || []).filter(c => c.ativo !== false && (!ativ || c.valores?.[ativ] != null && c.valores[ativ] !== ''));
+function exOperadorHtml(ativ, rotulo) {
+  const cs = exColabs(ativ); if (!cs.length) return '';
+  const salvo = localStorage.getItem('ex-op-' + ativ), meu = cs.find(c => c.login && c.login === S.usuario?.login);
+  const sel = cs.some(c => c.id === salvo) ? salvo : meu?.id || '';
+  return `<label>${rotulo}<select id="ex-op-${ativ}"><option value="">escolha…</option>${cs.map(c => `<option value="${esc(c.id)}" ${c.id === sel ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></label>`;
+}
+// guarda a escolha na hora, para não perder quando a tela é redesenhada (repique redesenha a cada campo)
+if (typeof document !== 'undefined') document.addEventListener('change', e => { const id = e.target?.id || ''; if (id.startsWith('ex-op-') && e.target.value) localStorage.setItem(id, e.target.value); });
+// devolve { operador, operadorNome } ou null se faltou escolher (quando há colaboradores cadastrados)
+function exOperadorEscolhido(ativ, raiz = document) {
+  const el = raiz.querySelector('#ex-op-' + ativ); if (!el) return {};
+  if (!el.value) { avisar('Escolha o operador.', 'erro'); return null; }
+  localStorage.setItem('ex-op-' + ativ, el.value);
+  return { operador: el.value, operadorNome: exColabs().find(c => c.id === el.value)?.nome || '' };
+}
 const exNomeEsp = cod => especie(cod)?.nome || cod || '';
 const exVol = v => br(v || 0, 3);
 const exUtm = (lat, lon) => { const u = CALC.geoParaUtm(lat, lon, +S.projeto.zonaUtm); return [u.E, u.N]; };
@@ -38,7 +58,7 @@ async function exAnular(loja, obj, motivo) {
 // ---------- tela ----------
 const EX_VISTAS = [
   ['abertura', 'Abertura (shapes aprovados)', () => S.usuario?.papel === 'admin'], ['mapa', '🗺 Mapa', () => true], ['campo', 'Árvores', () => true], ['repique', 'Repique', () => exPode('repique')], ['patios', 'Esplanadas', () => exPode('baldeio') || exPode('repique') || exPode('romaneio')],
-  ['romaneio', 'Romaneio', () => exPode('romaneio')], ['cadastros', 'Clientes e veículos', () => exPode('romaneio')], ['producao', 'Produção', () => true], ['monitor', 'Monitoramento', () => S.usuario?.papel === 'admin'],
+  ['romaneio', 'Romaneio', () => exPode('romaneio')], ['cadastros', 'Clientes e veículos', () => exPode('romaneio')], ['producao', 'Produção', () => true], ['equipe', 'Colaboradores (R$/m³)', () => S.usuario?.papel === 'admin'], ['monitor', 'Monitoramento', () => S.usuario?.papel === 'admin'],
   ['config', 'Configurar', () => S.usuario?.papel === 'admin'], ['envio', 'Enviar', () => true],
 ];
 async function telaExploracao() {
@@ -57,8 +77,8 @@ async function telaExploracao() {
     ${exFuncao() ? '' : '<div class="alerta">Seu usuário não tem função na exploração. Peça à administradora para definir (Projeto → Usuários).</div>'}
     <div id="ex-corpo"></div>`;
   $('#ex-consulta').onclick = exConsultarTora;
-  $('#aba-exploracao .ex-vistas').onclick = e => { const b = e.target.closest('[data-exv]'); if (!b) return; if (b.dataset.exv === 'mapa') return mostrarAba('mapa'); EX.vista = b.dataset.exv; EX.doc = null; telaExploracao(); };
-  ({ campo: exVistaCampo, repique: exVistaRepique, patios: exVistaPatios, romaneio: exVistaRomaneio, producao: exVistaProducao, monitor: exVistaMonitor, config: exVistaConfig, envio: exVistaEnvio, cadastros: cadTela, abertura: exVistaAbertura })[EX.vista]();
+  $('#aba-exploracao .ex-vistas').onclick = e => { const b = e.target.closest('[data-exv]'); if (!b) return; if (b.dataset.exv === 'mapa') return mostrarAba('mapa'); EX.vista = b.dataset.exv; EX.doc = null; EX.colab = null; telaExploracao(); };
+  ({ campo: exVistaCampo, repique: exVistaRepique, patios: exVistaPatios, romaneio: exVistaRomaneio, producao: exVistaProducao, monitor: exVistaMonitor, config: exVistaConfig, envio: exVistaEnvio, cadastros: cadTela, abertura: exVistaAbertura, equipe: exVistaEquipe })[EX.vista]();
 }
 const exCorpo = html => { $('#ex-corpo').innerHTML = html; };
 
@@ -102,13 +122,13 @@ function exCartaoArvore(id) {
   let acoes = '';
   if (!corte) acoes = `<div class="aviso ex-naocortar"><b>NÃO CORTAR.</b> Esta árvore é <b>${esc(a.categoria)}</b>. Não precisa registrar nada.</div>`;
   else if (et === 'inventariada') {
-    if (exPode('motosserra')) acoes = `<button class="principal" id="exa-abate">✔ Abatida</button>
+    if (exPode('motosserra')) acoes = `${exOperadorHtml('motosserra', 'Operador da motosserra')}<button class="principal" id="exa-abate">✔ Abatida</button>
       <div class="rotulo">Não vai abater? Informe o motivo</div>
       <div class="botoes" id="exa-motivos">${P.motivosNaoAbate.map(m => `<button data-mot="${esc(m)}">${esc(m)}</button>`).join('')}</div>
       <input id="exa-obs" placeholder="observação (opcional)">`;
     else acoes = '<p class="dica">Aguardando o abate.</p>';
   } else if (et === 'abatida') {
-    if (exPode('arraste')) acoes = `<label>Esplanada de destino<select id="exa-patio">${exOpcoesPatio('')}</select></label><button class="principal" id="exa-arraste">✔ Arrastada até a esplanada</button>`;
+    if (exPode('arraste')) acoes = `${exOperadorHtml('arraste', 'Operador do arraste')}<label>Esplanada de destino<select id="exa-patio">${exOpcoesPatio('')}</select></label><button class="principal" id="exa-arraste">✔ Arrastada até a esplanada</button>`;
     else acoes = '<p class="dica">Abatida. Aguardando o arraste.</p>';
   } else if (et === 'arrastada') {
     acoes = exPode('repique') ? `<button class="principal" id="exa-repique">Fazer o repique desta árvore</button>` : `<p class="dica">Na esplanada ${esc(EXP.patio(P, s.arraste?.patio)?.nome || '')}. Aguardando o repique.</p>`;
@@ -137,9 +157,10 @@ function exMostrarCartao(el, id, depois) {
   el.innerHTML = exCartaoArvore(id); const a = S.arvores.find(x => x.id === id); if (!a) return;
   const feito = msg => { avisar(msg); depois(); };
   const b = s => el.querySelector(s);
-  if (b('#exa-abate')) b('#exa-abate').onclick = async () => { await exRegistrar('abate', a); feito(`Plaqueta ${a.plaqueta} abatida.`); };
-  if (b('#exa-motivos')) b('#exa-motivos').onclick = async ev => { const m = ev.target.closest('[data-mot]'); if (!m) return; await exRegistrar('nao_abate', a, { motivo: m.dataset.mot, obs: b('#exa-obs').value }); feito(`Plaqueta ${a.plaqueta}: não abatida (${m.dataset.mot}).`); };
-  if (b('#exa-arraste')) b('#exa-arraste').onclick = async () => { const p = b('#exa-patio').value; if (!p) return avisar('Escolha a esplanada.', 'erro'); await exRegistrar('arraste', a, { patio: p }); feito(`Plaqueta ${a.plaqueta} arrastada.`); };
+  const op = ativ => { const sel = b('#ex-op-' + ativ); if (!sel) return {}; if (!sel.value) { avisar('Escolha o operador.', 'erro'); return null; } localStorage.setItem('ex-op-' + ativ, sel.value); return { operador: sel.value, operadorNome: exColabs().find(c => c.id === sel.value)?.nome || '' }; };
+  if (b('#exa-abate')) b('#exa-abate').onclick = async () => { const o = op('motosserra'); if (!o) return; await exRegistrar('abate', a, o); feito(`Plaqueta ${a.plaqueta} abatida.`); };
+  if (b('#exa-motivos')) b('#exa-motivos').onclick = async ev => { const m = ev.target.closest('[data-mot]'); if (!m) return; const o = op('motosserra'); if (!o) return; await exRegistrar('nao_abate', a, { motivo: m.dataset.mot, obs: b('#exa-obs').value, ...o }); feito(`Plaqueta ${a.plaqueta}: não abatida (${m.dataset.mot}).`); };
+  if (b('#exa-arraste')) b('#exa-arraste').onclick = async () => { const p = b('#exa-patio').value; if (!p) return avisar('Escolha a esplanada.', 'erro'); const o = op('arraste'); if (!o) return; await exRegistrar('arraste', a, { patio: p, ...o }); feito(`Plaqueta ${a.plaqueta} arrastada.`); };
   if (b('#exa-repique')) b('#exa-repique').onclick = () => { EX.repique = null; EX.vista = 'repique'; EX.repiqueArv = id; mostrarAba('exploracao'); };
   b('#exa-nav').onclick = () => { if (!S.mapa) return avisar('Este aparelho não tem o mapa. Importe o pacote de abertura.', 'erro'); navegarAte(id); };
   b('#exa-mapa').onclick = () => { const r = calcular(a); if (!r.calc) return avisar('Árvore sem posição.', 'erro'); if (!S.mapa) return avisar('Carregue o mapa do projeto na aba Mapa.', 'erro'); MAPA.seguir = false; MAPA.vista = { ...(MAPA.vista || {}), E: r.calc.E, N: r.calc.N, mpp: 0.6 }; S.mapaSel = id; mostrarAba('mapa'); };
@@ -179,14 +200,15 @@ function exVistaRepique() {
     return;
   }
   const ja = s?.toras?.length, et = s?.etapa || 'inventariada';
-  R.toras.forEach((t, i) => { t.secao = EXP.letra(i); t.codigo = EXP.codigoTora(a.plaqueta, i); t.volume = EXP.volumeTora(t, P); });
-  const vol = R.toras.reduce((x, t) => x + t.volume, 0), comp = R.toras.reduce((x, t) => x + (+t.compFlorestal || 0), 0);
+  const mt = !P.formulaVolume || P.formulaVolume === 'mt';
+  R.toras.forEach((t, i) => { t.secao = EXP.letra(i); t.codigo = EXP.codigoTora(a.plaqueta, i); const v = EXP.volumesTora(t, P); t.volFlorestal = v.florestal; t.volComercial = v.comercial; t.volume = EXP.volumeTora(t, P); });
+  const vol = R.toras.reduce((x, t) => x + t.volume, 0), volF = R.toras.reduce((x, t) => x + t.volFlorestal, 0), volC = R.toras.reduce((x, t) => x + t.volComercial, 0), volCmp = mt ? volF : vol, comp = R.toras.reduce((x, t) => x + (+t.compFlorestal || 0), 0);
   const avisos = [];
   if (a.categoria !== 'Corte') avisos.push(['erro', `A plaqueta ${a.plaqueta} é ${a.categoria}: não é árvore de corte.`]);
   if (ja) avisos.push(['erro', `Esta árvore já foi repicada (${s.toras.length} toras). Para corrigir, a administradora anula as toras no Monitoramento.`]);
   if (et === 'inventariada' || et === 'nao_abatida') avisos.push(['erro', 'Esta árvore não foi marcada como abatida.']);
   else if (et === 'abatida') avisos.push(['alerta', 'Esta árvore não foi marcada como arrastada. O repique vai registrar a chegada na esplanada.']);
-  if (a.vcc > 0 && vol > a.vcc * (1 + P.volTolArvorePct / 100)) avisos.push(['alerta', `Volume das toras (${exVol(vol)} m³) acima do inventariado (${exVol(a.vcc)} m³) em ${((vol / a.vcc - 1) * 100).toFixed(0)}%.`]);
+  if (a.vcc > 0 && volCmp > a.vcc * (1 + P.volTolArvorePct / 100)) avisos.push(['alerta', `Volume ${mt ? 'florestal ' : ''}das toras (${exVol(volCmp)} m³) acima do inventariado (${exVol(a.vcc)} m³) em ${((volCmp / a.vcc - 1) * 100).toFixed(0)}%.`]);
   if (a.altura > 0 && comp > 2 * a.altura) avisos.push(['alerta', `Soma dos comprimentos (${br(comp, 1)} m) maior que o dobro da altura do inventário (${a.altura} m).`]);
   R.toras.forEach(t => { if (+t.d3 > 0 && +t.d1 > 0 && (+t.d3 + +t.d4) > (+t.d1 + +t.d2)) avisos.push(['alerta', `Tora ${t.codigo}: ponta mais grossa que o pé. Confira.`]); });
   const ocupadas = new Set((S.toras || []).filter(t => !t.anulado).map(t => +t.etiqueta));
@@ -197,15 +219,20 @@ function exVistaRepique() {
   const campo = (i, k, rot, step = '0.1') => `<label>${rot}<input data-ti="${i}" data-tk="${k}" type="number" inputmode="decimal" step="${step}" value="${esc(R.toras[i][k] ?? '')}"></label>`;
   exCorpo(`
     <div class="ex-ficha"><div class="ex-ficha-topo"><b class="ex-plaq">${a.plaqueta}</b><span>${esc(exNomeEsp(a.codEsp))} <i>${esc(especie(a.codEsp)?.cientifico || '')}</i></span></div>
-      <div class="ex-grade"><div><small>Inventário: DAP · H</small><b>${br(a.dap, 1)} cm · ${br(a.altura)} m</b></div><div><small>VCC inventariado</small><b>${exVol(a.vcc)} m³</b></div><div><small>Toras agora</small><b>${R.toras.length} · ${exVol(vol)} m³</b></div></div></div>
+      <div class="ex-grade"><div><small>Inventário: DAP · H</small><b>${br(a.dap, 1)} cm · ${br(a.altura)} m</b></div><div><small>VCC inventariado</small><b>${exVol(a.vcc)} m³</b></div><div><small>Toras agora</small><b>${R.toras.length}${mt ? ` · flor. ${exVol(volF)} · com. ${exVol(volC)} m³` : ` · ${exVol(vol)} m³`}</b></div></div></div>
+    ${exOperadorHtml('repique', 'Quem está fazendo o repique')}
     <label>Esplanada onde está a árvore<select id="exr-patio">${exOpcoesPatio(R.patio)}</select></label>
-    <p class="dica">Do pé para a ponta: tora A é a do pé. D1 e D2 são os diâmetros cruzados no pé; D3 e D4 na ponta (cm). Fórmula: ${P.formulaVolume === 'media4' ? 'média dos 4 diâmetros' : 'Smalian'}, comprimento ${P.comprimentoVolume}.</p>
+    <p class="dica">Do pé para a ponta: tora A é a do pé. D1 e D2 são os diâmetros cruzados no pé; D3 e D4 na ponta (cm). ${mt ? `Volume florestal = (média D1 a D4)² × C florestal × π × ${br(+P.fatorForma || 0.7, 2)} ÷ 40.000. Volume comercial = (média D3 e D4)² × C comercial × 0,7854 ÷ 10.000. Vale no romaneio o volume ${P.volumeRomaneio === 'florestal' ? 'florestal' : 'comercial'}.` : `Fórmula: ${P.formulaVolume === 'media4' ? 'média dos 4 diâmetros' : 'Smalian'}, comprimento ${P.comprimentoVolume}.`}</p>
     ${R.toras.map((t, i) => `<div class="ex-tora">
-      <div class="ex-tora-topo"><b>Tora ${esc(t.codigo)}</b><span>${exVol(t.volume)} m³</span>${R.toras.length > 1 ? `<button class="link perigo" data-tdel="${i}">tirar</button>` : ''}</div>
+      <div class="ex-tora-topo"><b>Tora ${esc(t.codigo)}</b><span>árvore-mãe ${a.plaqueta} · seção ${esc(t.secao)}</span><span>${mt ? `flor. ${exVol(t.volFlorestal)} · com. ${exVol(t.volComercial)} m³` : `${exVol(t.volume)} m³`}</span>${R.toras.length > 1 ? `<button class="link perigo" data-tdel="${i}">tirar</button>` : ''}</div>
       <div class="linha2"><label>Nº da etiqueta pregada na tora<input data-ti="${i}" data-tk="etiqueta" type="number" inputmode="numeric" value="${esc(t.etiqueta)}" placeholder="${i ? '' : 'próxima livre: ' + EXP.proximaEtiqueta(S.toras || [], P)}"></label><button class="ex-lerqr" data-tqr="${i}">📷 Ler etiqueta</button></div>
       <div class="ex-diam">${campo(i, 'd1', 'D1 pé')}${campo(i, 'd2', 'D2 pé')}${campo(i, 'd3', 'D3 ponta')}${campo(i, 'd4', 'D4 ponta')}</div>
       <div class="linha2">${campo(i, 'compFlorestal', 'Comp. florestal (m)', '0.01')}${campo(i, 'compComercial', 'Comp. comercial (m)', '0.01')}</div></div>`).join('')}
     <button id="exr-mais">+ Tora ${EXP.letra(R.toras.length)}</button>
+    <h4>Lançamento das toras</h4>
+    <div style="overflow-x:auto"><table class="lista ex-lanc"><tr><th>Etiqueta</th><th>Árvore-mãe</th><th>Seção</th><th>D1</th><th>D2</th><th>D3</th><th>D4</th><th>C. flor. (m)</th><th>C. com. (m)</th><th>Vol. flor. (m³)</th><th>Vol. com. (m³)</th></tr>
+    ${R.toras.map(t => `<tr><td>${esc(t.etiqueta || '–')}</td><td>${a.plaqueta}</td><td>${esc(t.secao)}</td><td>${t.d1 ?? ''}</td><td>${t.d2 ?? ''}</td><td>${t.d3 ?? ''}</td><td>${t.d4 ?? ''}</td><td>${t.compFlorestal ?? ''}</td><td>${t.compComercial ?? ''}</td><td>${exVol(t.volFlorestal)}</td><td>${exVol(t.volComercial)}</td></tr>`).join('')}
+    <tr class="total"><td colspan="9"><b>Total</b></td><td><b>${exVol(volF)}</b></td><td><b>${exVol(volC)}</b></td></tr></table></div>
     ${avisos.map(([n, t]) => `<div class="${n}">${esc(t)}</div>`).join('')}
     ${avisos.some(x => x[0] === 'alerta') && !avisos.some(x => x[0] === 'erro') ? '<label class="confirma"><input type="checkbox" id="exr-ok"> Conferi os alertas e quero salvar assim</label>' : ''}
     <button class="principal" id="exr-salvar" ${avisos.some(x => x[0] === 'erro') ? 'disabled' : ''}>Salvar as ${R.toras.length} toras da árvore ${a.plaqueta}</button>
@@ -220,14 +247,18 @@ function exVistaRepique() {
   $('#exr-cancelar').onclick = () => { EX.repique = null; exVistaRepique(); };
   $('#exr-salvar').onclick = async () => {
     if (!R.patio) return avisar('Escolha a esplanada.', 'erro');
-    for (const t of R.toras) if (!t.etiqueta || !(+t.d1 > 0) || !(+t.d2 > 0) || !(+t.compFlorestal > 0 || +t.compComercial > 0)) return avisar(`Tora ${t.codigo}: preencha etiqueta, D1, D2 e comprimento.`, 'erro');
+    for (const t of R.toras) {
+      if (mt && (!t.etiqueta || ![t.d1, t.d2, t.d3, t.d4, t.compFlorestal, t.compComercial].every(x => +x > 0))) return avisar(`Tora ${t.codigo}: preencha etiqueta, D1, D2, D3, D4, comprimento florestal e comprimento comercial.`, 'erro');
+      if (!mt && (!t.etiqueta || !(+t.d1 > 0) || !(+t.d2 > 0) || !(+t.compFlorestal > 0 || +t.compComercial > 0))) return avisar(`Tora ${t.codigo}: preencha etiqueta, D1, D2 e comprimento.`, 'erro');
+    }
     if ($('#exr-ok') && !$('#exr-ok').checked) return avisar('Marque que conferiu os alertas.', 'erro');
+    const op = exOperadorEscolhido('repique'); if (!op) return;
     if (et === 'abatida') await exRegistrar('arraste', a, { patio: R.patio, automatico: true });
     const agora = new Date().toISOString(), eu = exEu(), gps = exGps();
     for (const t of R.toras) {
       const tora = { id: uid(), arvoreId: a.id, plaqueta: a.plaqueta, codEsp: a.codEsp, secao: t.secao, codigo: t.codigo, etiqueta: +t.etiqueta,
         d1: +t.d1, d2: +t.d2, d3: +t.d3 || null, d4: +t.d4 || null, compFlorestal: +t.compFlorestal || null, compComercial: +t.compComercial || null,
-        volume: +t.volume.toFixed(4), formula: P.formulaVolume, patio: R.patio, data: agora, gps, ...eu, enviado: false };
+        volume: +t.volume.toFixed(4), volFlorestal: +t.volFlorestal.toFixed(4), volComercial: +t.volComercial.toFixed(4), formula: P.formulaVolume || 'mt', volumeRomaneio: mt ? (P.volumeRomaneio || 'comercial') : null, patio: R.patio, data: agora, gps, ...eu, ...op, enviado: false };
       await DB.salvar('toras', tora); S.toras.push(tora);
     }
     exAvisoRede(); avisar(`${R.toras.length} toras da árvore ${a.plaqueta} salvas (${exVol(vol)} m³).`); EX.repique = null; exVistaRepique();
@@ -370,7 +401,7 @@ function exPlanilhaRomaneio(m) {
     ['Motorista', m.motorista], ['CPF do motorista', m.motoristaCpf || ''], ['Destino', m.destino], ['CNPJ/CPF do destino', m.cliente?.doc || ''], ['IE do destino', m.cliente?.ie || ''], ['CC-SEMA do destino', m.destinoCcsema],
     ['Endereço do destino', m.cliente?.endereco || ''], ['Município do destino', m.destinoMunicipio], ['UF do destino', m.cliente?.uf || ''], ['LO do destino', m.cliente?.loNumero || ''],
     ['Coordenadas do destino (lat, lon)', m.cliente?.lat != null ? `${(+m.cliente.lat).toFixed(6)}, ${(+m.cliente.lon).toFixed(6)}` : ''], ['Coordenadas da carga (lat, lon)', m.fotosCarga?.[0]?.gps ? `${m.fotosCarga[0].gps.lat.toFixed(6)}, ${m.fotosCarga[0].gps.lon.toFixed(6)}` : ''], ['Romaneador', m.nome || m.login],
-    ['Toras', toras.length], ['Volume (m³)', +vol.toFixed(4)], ['Fórmula', P.formulaVolume === 'media4' ? 'Média dos 4 diâmetros' : 'Smalian'], [],
+    ['Toras', toras.length], ['Volume (m³)', +vol.toFixed(4)], ['Fórmula', P.formulaVolume === 'media4' ? 'Média dos 4 diâmetros' : P.formulaVolume === 'smalian' ? 'Smalian' : `Volume ${P.volumeRomaneio === 'florestal' ? 'florestal' : 'comercial'} (fórmula MT)`], [],
     ['Layout provisório: confira as colunas com o modelo de importação do SISFLORA 2.0 antes do primeiro lançamento.']];
   const esp = {}; toras.forEach(t => { const l = esp[t.codEsp] = esp[t.codEsp] || [t.codEsp, exNomeEsp(t.codEsp), especie(t.codEsp)?.cientifico || '', 0, 0]; l[3]++; l[4] += t.volume; });
   const sisRom = exLinhasSisflora().filter(l => toras.some(t => l[0] === exCodSis(t)));
@@ -425,14 +456,69 @@ function exImprimirHtml(html, nome) {
 }
 
 // ----- Produção (pagamento por produção) -----
+// ----- Colaboradores e valor por m³ (comissão) -----
+function exVistaEquipe() {
+  const P = exP(); P.colaboradores = P.colaboradores || [];
+  const E = EX.colab;
+  if (E) {
+    exCorpo(`
+      <button class="link" id="exq-voltar">← voltar</button>
+      <h3>${E.novo ? 'Novo colaborador' : 'Editar colaborador'}</h3>
+      <label>Nome<input data-cq="nome" value="${esc(E.nome || '')}"></label>
+      <div class="linha2"><label>CPF<input data-cq="cpf" value="${esc(E.cpf || '')}" inputmode="numeric"></label><label>Telefone<input data-cq="telefone" value="${esc(E.telefone || '')}" inputmode="tel"></label></div>
+      <label>Chave PIX ou conta para pagamento<input data-cq="pix" value="${esc(E.pix || '')}"></label>
+      <label>Usuário do app (se ele usa o celular)<select data-cq="login"><option value="">não usa o app</option>${(EX.usuarios || []).map(u => `<option value="${esc(u.login)}" ${u.login === E.login ? 'selected' : ''}>${esc(u.nome || u.login)} (${esc(u.login)})</option>`).join('')}</select></label>
+      <h4>Valor pago por m³ (R$)</h4>
+      <p class="dica">Preencha só as atividades que ele faz. Em branco, ele não aparece na lista daquela atividade.</p>
+      ${EXP.ATIV_COMISSAO.map(([k, n]) => `<label>${n}<input data-cv="${k}" type="number" step="0.01" inputmode="decimal" value="${E.valores?.[k] ?? ''}"></label>`).join('')}
+      <label class="confirma"><input type="checkbox" data-cq="ativo" ${E.ativo !== false ? 'checked' : ''}> Ativo</label>
+      <button class="principal" id="exq-salvar">Salvar</button>`);
+    $('#exq-voltar').onclick = () => { EX.colab = null; exVistaEquipe(); };
+    $('#exq-salvar').onclick = async () => {
+      const c = { id: E.id || uid(), valores: {} };
+      $('#ex-corpo').querySelectorAll('[data-cq]').forEach(i => c[i.dataset.cq] = i.type === 'checkbox' ? i.checked : i.value.trim());
+      $('#ex-corpo').querySelectorAll('[data-cv]').forEach(i => { const v = num(i.value); if (v != null) c.valores[i.dataset.cv] = v; });
+      if (!c.nome) return avisar('Informe o nome.', 'erro');
+      if (!Object.keys(c.valores).length) return avisar('Informe o valor por m³ de pelo menos uma atividade.', 'erro');
+      const i = P.colaboradores.findIndex(x => x.id === c.id); if (i >= 0) P.colaboradores[i] = c; else P.colaboradores.push(c);
+      await salvarProjeto(); EX.colab = null; avisar('Colaborador salvo.'); exVistaEquipe();
+    };
+    return;
+  }
+  const lista = [...P.colaboradores].sort((a, b) => a.nome.localeCompare(b.nome));
+  exCorpo(`
+    <p class="dica">Cadastre quem opera a motosserra, o trator do arraste e quem faz o repique, com o valor pago por m³. Na hora de marcar abate, arraste ou repique, o celular pede o operador, e a aba Produção calcula a comissão de cada um.</p>
+    <button class="principal" id="exq-novo">+ Novo colaborador</button>
+    <table class="lista"><tr><th>Nome</th>${EXP.ATIV_COMISSAO.map(([, n]) => `<th>${n.split(' ')[0]}<br><small>R$/m³</small></th>`).join('')}<th>App</th><th></th></tr>
+    ${lista.map(c => `<tr class="${c.ativo === false ? 'inativo' : ''}"><td>${esc(c.nome)}</td>${EXP.ATIV_COMISSAO.map(([k]) => `<td>${c.valores?.[k] != null ? br(c.valores[k], 2) : '–'}</td>`).join('')}<td>${esc(c.login || '')}</td><td><button class="link" data-qed="${c.id}">editar</button></td></tr>`).join('') || `<tr><td colspan="${EXP.ATIV_COMISSAO.length + 3}">Nenhum colaborador cadastrado.</td></tr>`}</table>
+    <p class="dica">A lista vai para os celulares junto com o pacote da abertura (Abertura → pacote para a equipe) e o backup do projeto.</p>`);
+  const abrir = c => { EX.colab = c; DB.listar('usuarios').then(u => { EX.usuarios = u || []; exVistaEquipe(); }).catch(() => { EX.usuarios = []; exVistaEquipe(); }); };
+  $('#exq-novo').onclick = () => abrir({ novo: true, ativo: true, valores: {} });
+  $('#ex-corpo').querySelectorAll('[data-qed]').forEach(b => b.onclick = () => abrir(JSON.parse(JSON.stringify(P.colaboradores.find(c => c.id === b.dataset.qed)))));
+}
+
 function exVistaProducao() {
   const hoje = new Date().toISOString().slice(0, 10);
   if (!EX.de) { const d = new Date(); d.setDate(1); EX.de = d.toISOString().slice(0, 10); EX.ate = hoje; }
   const todos = EXP.producao(exArvores(), S.eventos, S.toras, S.romaneios, EX.de, EX.ate);
   const admin = S.usuario?.papel === 'admin' || exFuncao() === 'encarregado';
   const lista = admin ? todos : todos.filter(p => p.login === S.usuario?.login);
+  const COM = EXP.comissao(exArvores(), S.eventos, S.toras, exP().colaboradores || [], EX.de, EX.ate);
+  const meuColab = (exP().colaboradores || []).find(c => c.login && c.login === S.usuario?.login);
+  const comLista = admin ? COM.lista : COM.lista.filter(p => meuColab && p.id === meuColab.id);
+  const nomeAtiv = Object.fromEntries(EXP.ATIV_COMISSAO);
+  const totalGeral = comLista.reduce((x, p) => x + p.total, 0);
+  const temProv = comLista.some(p => Object.values(p.ativ).some(l => l.m3Prov > 0));
   exCorpo(`
     <div class="linha2"><label>De<input type="date" id="exp-de" value="${EX.de}"></label><label>Até<input type="date" id="exp-ate" value="${EX.ate}"></label></div>
+    <h3>Comissão por m³</h3>
+    ${(exP().colaboradores || []).length ? '' : `<div class="alerta">Nenhum colaborador com valor por m³.${admin ? ' Cadastre em "Colaboradores (R$/m³)".' : ''}</div>`}
+    <table class="lista"><tr><th>Colaborador</th><th>Atividade</th><th>Qtd</th><th>m³</th><th>R$/m³</th><th>R$</th></tr>
+    ${comLista.map(p => Object.entries(p.ativ).map(([k, l], i) => `<tr><td>${i ? '' : esc(p.nome) + (p.semCadastro ? ' <span class="selo laranja">sem cadastro</span>' : '')}</td><td>${esc(nomeAtiv[k])}</td><td>${l.qtd}</td><td>${br(l.m3, 3)}${l.m3Prov > 0 ? '*' : ''}</td><td>${br(l.valorM3, 2)}</td><td>${br(l.valor, 2)}</td></tr>`).join('') + `<tr class="total"><td colspan="5"><b>Total ${esc(p.nome)}</b></td><td><b>${br(p.total, 2)}</b></td></tr>`).join('') || '<tr><td colspan="6">Nada no período.</td></tr>'}
+    ${admin && comLista.length > 1 ? `<tr class="total"><td colspan="5"><b>Total do período</b></td><td><b>${br(totalGeral, 2)}</b></td></tr>` : ''}</table>
+    ${temProv ? '<p class="dica">* Inclui árvores ainda não repicadas: o volume é o do inventário (VCC) e muda para o volume medido nas toras quando o repique for lançado.</p>' : ''}
+    <p class="dica">Abate e arraste pagam pelo volume medido nas toras da árvore. Repique paga pelo volume das toras que a pessoa mediu. Registros desfeitos não pagam. "Sem cadastro" é registro feito sem operador cadastrado: cadastre a pessoa e o valor para entrar no pagamento.</p>
+    <h3>Produção por usuário do app</h3>
     <table class="lista"><tr><th>Pessoa</th><th>Abate<br><small>árv · m³ inv.</small></th><th>Não abat.</th><th>Arraste<br><small>árv · m³</small></th><th>Repique<br><small>toras · m³</small></th><th>Baldeio<br><small>toras · m³</small></th><th>Carga<br><small>rom. · m³</small></th><th>Dias</th></tr>
     ${lista.map(p => `<tr><td>${esc(p.nome)}</td><td>${p.abates} · ${br(p.volAbate, 2)}</td><td>${p.naoAbates}</td><td>${p.arrastes} · ${br(p.volArraste, 2)}</td><td>${p.toras} · ${br(p.volRepique, 2)}</td><td>${p.baldeios} · ${br(p.volBaldeio, 2)}</td><td>${p.romaneios} · ${br(p.volCarga, 2)}</td><td>${p.dias}</td></tr>`).join('') || '<tr><td colspan="8">Nada no período.</td></tr>'}</table>
     <p class="dica">Abate e arraste usam o volume do inventário (VCC) da árvore; repique, baldeio e carga usam o volume medido nas toras. Registros desfeitos não contam.${admin ? '' : ' Você vê só a sua produção.'}</p>
@@ -449,7 +535,12 @@ function exVistaProducao() {
     for (const e of S.eventos) if (dentro(e.data)) { const a = porId[e.arvoreId], t = e.toraId && S.toras.find(x => x.id === e.toraId); det.push([e.data.replace('T', ' ').slice(0, 16), e.nome || e.login, e.tipo, e.plaqueta, t?.codigo || '', e.etiqueta || '', exNomeEsp(a?.codEsp), r(t ? t.volume : (a?.vcc || 0)), e.anulado ? 'sim' : '']); }
     for (const t of S.toras) if (dentro(t.data)) det.push([t.data.replace('T', ' ').slice(0, 16), t.nome || t.login, 'repique', t.plaqueta, t.codigo, t.etiqueta, exNomeEsp(t.codEsp), r(t.volume), t.anulado ? 'sim' : '']);
     for (const m of S.romaneios) if (dentro(m.data)) det.push([m.data.replace('T', ' ').slice(0, 16), m.nome || m.login, 'romaneio ' + m.numero, '', m.toras.length + ' toras', '', '', r(m.toras.reduce((s, id) => s + (S.toras.find(t => t.id === id)?.volume || 0), 0)), m.anulado ? 'sim' : '']);
-    baixar(nomeArq(`Producao_${EX.de}_a_${EX.ate}`) + '.xlsx', xlsx([{ nome: 'PRODUCAO', linhas: [cab, ...linhas] }, { nome: 'DETALHE', linhas: det.sort((a, b) => String(a[0]).localeCompare(String(b[0]))) }]));
+    const comis = [['COLABORADOR', 'CPF', 'PIX', 'ATIVIDADE', 'QTD', 'M3', 'M3_PROVISORIO', 'R$_POR_M3', 'VALOR_R$']];
+    const cpor = Object.fromEntries((exP().colaboradores || []).map(c => [c.id, c]));
+    for (const p of COM.lista) for (const [k, l] of Object.entries(p.ativ)) comis.push([p.nome, cpor[p.id]?.cpf || '', cpor[p.id]?.pix || '', nomeAtiv[k], l.qtd, r(l.m3), r(l.m3Prov), l.valorM3, +l.valor.toFixed(2)]);
+    comis.push([], ['TOTAL', '', '', '', '', '', '', '', +COM.lista.reduce((x, p) => x + p.total, 0).toFixed(2)]);
+    const comDet = [['DATA', 'COLABORADOR', 'ATIVIDADE', 'PLAQUETA', 'TORA', 'ESPECIE', 'M3', 'PROVISORIO', 'R$_POR_M3', 'VALOR_R$'], ...COM.detalhe.map(d => [d.data.replace('T', ' ').slice(0, 16), d.colaborador, nomeAtiv[d.atividade], d.plaqueta, d.tora, exNomeEsp(d.codEsp), r(d.m3), d.provisorio ? 'sim' : '', d.valorM3, +d.valor.toFixed(2)])];
+    baixar(nomeArq(`Producao_${EX.de}_a_${EX.ate}`) + '.xlsx', xlsx([{ nome: 'COMISSAO', linhas: comis }, { nome: 'COMISSAO_DETALHE', linhas: comDet }, { nome: 'PRODUCAO', linhas: [cab, ...linhas] }, { nome: 'DETALHE', linhas: det.sort((a, b) => String(a[0]).localeCompare(String(b[0]))) }]));
   };
 }
 
@@ -538,8 +629,10 @@ function exVistaConfig() {
     <p class="dica">Dentro dele só sai para a serraria a tora que está na esplanada central. Datas informadas pela RT (VALIDAR na Resolução CTF 10/2017 e na AUTEX).</p>
     <div class="linha2"><label>Início (dia/mês)<input id="exc-ri" value="${exDataMd(P.restritivoIni)}" placeholder="01/02"></label><label>Fim (dia/mês)<input id="exc-rf" value="${exDataMd(P.restritivoFim)}" placeholder="01/04"></label></div>
     <h3>Volume das toras</h3>
-    <div class="linha2"><label>Fórmula<select id="exc-form"><option value="smalian">Smalian ((AB pé + AB ponta)/2 × C)</option><option value="media4" ${P.formulaVolume === 'media4' ? 'selected' : ''}>Média dos 4 diâmetros (π/4 × Dm² × C)</option></select></label>
-      <label>Comprimento do volume<select id="exc-comp"><option value="comercial">comercial</option><option value="florestal" ${P.comprimentoVolume === 'florestal' ? 'selected' : ''}>florestal</option></select></label></div>
+    <label>Fórmula do volume da tora<select id="exc-form"><option value="mt">Florestal e comercial (média dos diâmetros, fator de forma)</option><option value="smalian" ${P.formulaVolume === 'smalian' ? 'selected' : ''}>Smalian ((AB pé + AB ponta)/2 × C)</option><option value="media4" ${P.formulaVolume === 'media4' ? 'selected' : ''}>Média dos 4 diâmetros (π/4 × Dm² × C)</option></select></label>
+    <div class="linha2"><label>Fator de forma (vol. florestal)<input id="exc-ff" type="number" step="0.01" value="${P.fatorForma ?? 0.7}"></label>
+      <label>Volume que vale no romaneio, SISFLORA e NF<select id="exc-vrom"><option value="comercial">comercial</option><option value="florestal" ${P.volumeRomaneio === 'florestal' ? 'selected' : ''}>florestal</option></select></label></div>
+    <label>Comprimento do volume (só Smalian e média dos 4)<select id="exc-comp"><option value="comercial">comercial</option><option value="florestal" ${P.comprimentoVolume === 'florestal' ? 'selected' : ''}>florestal</option></select></label>
     <p class="dica">Confira com o modelo de romaneio aceito pelo SISFLORA 2.0 antes de começar. Toras já salvas guardam o volume calculado na hora.</p>
     <h3>Alertas do monitoramento</h3>
     <div class="linha2"><label>GPS × árvore no abate (m)<input id="exc-gps" type="number" value="${P.gpsTolAbate}"></label><label>Velocidade máx. entre abates (km/h)<input id="exc-vel" type="number" value="${P.velMaxKmh}"></label></div>
@@ -573,7 +666,7 @@ function exVistaConfig() {
   $('#exc-salvar').onclick = async () => {
     const md = v => { const m = /^(\d{1,2})\/(\d{1,2})$/.exec(v.trim()); return m ? `${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : null; };
     const ri = md($('#exc-ri').value), rf = md($('#exc-rf').value); if (!ri || !rf) return avisar('Período restritivo: use dia/mês, como 01/02.', 'erro');
-    Object.assign(P, { restritivoIni: ri, restritivoFim: rf, formulaVolume: $('#exc-form').value, comprimentoVolume: $('#exc-comp').value, gpsTolAbate: +$('#exc-gps').value || 50, velMaxKmh: +$('#exc-vel').value || 6,
+    Object.assign(P, { restritivoIni: ri, restritivoFim: rf, formulaVolume: $('#exc-form').value, fatorForma: num($('#exc-ff').value) || 0.7, volumeRomaneio: $('#exc-vrom').value, comprimentoVolume: $('#exc-comp').value, gpsTolAbate: +$('#exc-gps').value || 50, velMaxKmh: +$('#exc-vel').value || 6,
       volTolArvorePct: +$('#exc-tol').value || 30, volMaxArvore: +$('#exc-vmax').value || 40, baseAutorizado: $('#exc-base').value });
     P.autex = {}; $('#ex-corpo').querySelectorAll('[data-autex]').forEach(i => { if (num(i.value) > 0) P.autex[i.dataset.autex] = num(i.value); });
     await salvar(); avisar('Configuração salva. Mande o backup do projeto para os celulares da equipe.');
