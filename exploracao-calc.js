@@ -144,6 +144,42 @@ const EXP = (() => {
     return Object.values(r).map(p => ({ ...p, dias: p.dias.size })).sort((a, b) => a.nome.localeCompare(b.nome));
   }
 
+
+  // Comissão por m³ explorado. colaboradores: [{ id, nome, login?, valores: { motosserra, arraste, repique } (R$/m³), ativo }]
+  // Abate e arraste pagam pelo volume medido nas toras da árvore; enquanto a árvore não foi repicada, usa o VCC do inventário
+  // e marca como provisório. Repique paga pelo volume das toras que o operador mediu. Registros anulados não pagam.
+  const ATIV_COMISSAO = [['motosserra', 'Motosserra (abate)'], ['arraste', 'Arraste'], ['repique', 'Repique']];
+  function comissao(arvores, eventos, toras, colaboradores, de, ate) {
+    const porId = Object.fromEntries(arvores.map(a => [a.id, a])), dentro = d => { const x = String(d || '').slice(0, 10); return (!de || x >= de) && (!ate || x <= ate); };
+    const sit = situacoes(eventos, toras), cols = Object.fromEntries((colaboradores || []).map(c => [c.id, c]));
+    const porLogin = {}; for (const c of colaboradores || []) if (c.login) porLogin[c.login] = c;
+    const volToras = {}; for (const t of toras) if (!t.anulado) volToras[t.arvoreId] = (volToras[t.arvoreId] || 0) + (t.volume || 0);
+    const r = {}, det = [];
+    const quem = x => (x.operador && cols[x.operador]) || porLogin[x.login] || null;
+    const somar = (c, ativ, nome, m3, prov, item) => {
+      const id = c ? c.id : 'sem:' + nome, p = r[id] = r[id] || { id, nome: c ? c.nome : nome, semCadastro: !c, ativ: {} };
+      const l = p.ativ[ativ] = p.ativ[ativ] || { qtd: 0, m3: 0, m3Prov: 0, valorM3: c ? +(c.valores?.[ativ]) || 0 : 0 };
+      l.qtd++; l.m3 += m3; if (prov) l.m3Prov += m3;
+      det.push({ ...item, colaborador: p.nome, atividade: ativ, m3, provisorio: prov, valorM3: l.valorM3, valor: m3 * l.valorM3 });
+    };
+    for (const e of eventos) {
+      if (e.anulado || !dentro(e.data) || (e.tipo !== 'abate' && e.tipo !== 'arraste')) continue;
+      const st = sit[e.arvoreId]; if (e.tipo === 'abate' ? st?.abate?.id !== e.id : st?.arraste?.id !== e.id) continue;
+      if (e.tipo === 'arraste' && e.automatico) continue;   // arraste lançado pelo repique, sem operador de arraste
+      const a = porId[e.arvoreId], medido = volToras[e.arvoreId], prov = !(medido > 0), m3 = prov ? (a?.vcc || 0) : medido;
+      somar(quem(e), e.tipo === 'abate' ? 'motosserra' : 'arraste', e.operadorNome || e.nome || e.login, m3, prov, { data: e.data, plaqueta: e.plaqueta, codEsp: a?.codEsp, tora: '' });
+    }
+    for (const t of toras) {
+      if (t.anulado || !dentro(t.data)) continue;
+      somar(quem(t), 'repique', t.operadorNome || t.nome || t.login, t.volume || 0, false, { data: t.data, plaqueta: t.plaqueta, codEsp: t.codEsp, tora: t.codigo });
+    }
+    const lista = Object.values(r).map(p => {
+      let total = 0; for (const l of Object.values(p.ativ)) { l.valor = l.m3 * l.valorM3; total += l.valor; }
+      return { ...p, total };
+    }).sort((a, b) => a.nome.localeCompare(b.nome));
+    return { lista, detalhe: det.sort((a, b) => String(a.data).localeCompare(String(b.data))) };
+  }
+
   function dentroAnel(p, anel) {
     let c = false;
     for (let i = 0, j = anel.length - 1; i < anel.length; j = i++) {
@@ -326,7 +362,7 @@ const EXP = (() => {
     return { resumo, itens: R.sort((a, b) => ordem[a.nivel] - ordem[b.nivel] || a.regra.localeCompare(b.regra)) };
   }
 
-  return { SIS_ABA, SIS_CAB, linhasSisflora, lerSisflora, conciliar, PARAMETROS, FUNCOES, volumeTora, letra, codigoTora, situacoes, ETAPAS, noRestritivo, ehCentral, patio, lerEtiqueta, textoQr, etiquetaGerada, proximaEtiqueta,
+  return { comissao, ATIV_COMISSAO, SIS_ABA, SIS_CAB, linhasSisflora, lerSisflora, conciliar, PARAMETROS, FUNCOES, volumeTora, letra, codigoTora, situacoes, ETAPAS, noRestritivo, ehCentral, patio, lerEtiqueta, textoQr, etiquetaGerada, proximaEtiqueta,
     autorizadoPorEspecie, balanco, producao, auditar, dentroPoligonos, CAB_TORAS, linhasToras };
 })();
 if (typeof module !== 'undefined') module.exports = EXP;

@@ -67,3 +67,24 @@ console.log('ok');
   assert.ok(R2.interestadual && R2.nfa.operacao.some(l => l[1] === '6101') && /\+ 10 dias/.test(R2.gf.find(l => l[0] === 'Validade')[1]));
   console.log('doc ok');
 }
+
+// comissão por m³
+{
+  const E = require('../exploracao-calc.js');
+  const arv = [{ id: 'a', plaqueta: 1, codEsp: 1, vcc: 3 }, { id: 'b', plaqueta: 2, codEsp: 1, vcc: 2 }];
+  const ev = [
+    { id: 'e1', tipo: 'abate', arvoreId: 'a', data: '2026-12-01T10:00', login: 'cel', operador: 'm1' },
+    { id: 'e2', tipo: 'abate', arvoreId: 'b', data: '2026-12-01T11:00', login: 'cel', operador: 'm1' },
+    { id: 'e3', tipo: 'arraste', arvoreId: 'a', data: '2026-12-02T10:00', login: 'cel', operador: 't1', patio: 'p' },
+    { id: 'e4', tipo: 'abate', arvoreId: 'x', data: '2026-12-02T10:00', login: 'cel', operador: 'm1', anulado: true },
+  ];
+  const toras = [{ id: 't1', arvoreId: 'a', plaqueta: 1, codigo: '1A', volume: 1.5, data: '2026-12-03T10:00', login: 'rep' }, { id: 't2', arvoreId: 'a', plaqueta: 1, codigo: '1B', volume: 1, data: '2026-12-03T10:00', login: 'rep' }];
+  const cols = [{ id: 'm1', nome: 'Motosserrista', valores: { motosserra: 10 } }, { id: 't1', nome: 'Tratorista', valores: { arraste: 5 } }, { id: 'r1', nome: 'Repicador', login: 'rep', valores: { repique: 4 } }];
+  const { lista } = E.comissao(arv, ev, toras, cols, '2026-12-01', '2026-12-31');
+  const by = Object.fromEntries(lista.map(p => [p.nome, p]));
+  // árvore a medida 2,5 m³; árvore b ainda pelo VCC 2 (provisório)
+  assert.strictEqual(by.Motosserrista.ativ.motosserra.m3, 4.5); assert.strictEqual(by.Motosserrista.ativ.motosserra.m3Prov, 2); assert.strictEqual(by.Motosserrista.total, 45);
+  assert.strictEqual(by.Tratorista.total, 12.5);
+  assert.strictEqual(by.Repicador.total, 10);   // operador achado pelo login
+  console.log('comissao ok');
+}
