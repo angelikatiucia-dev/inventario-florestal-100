@@ -57,7 +57,7 @@ async function exAnular(loja, obj, motivo) {
 
 // ---------- tela ----------
 const EX_VISTAS = [
-  ['abertura', '📂 Abertura (shapes aprovados)', () => S.usuario?.papel === 'admin'], ['mapa', '🗺 Mapa', () => true], ['campo', '🌳 Árvores', () => true], ['repique', '🪵 Lançamento das toras', () => exPode('repique')], ['patios', '🚛 Esplanadas', () => exPode('baldeio') || exPode('repique') || exPode('romaneio')],
+  ['abertura', '📂 Abertura (shapes aprovados)', () => S.usuario?.papel === 'admin'], ['mapa', '🗺 Mapa', () => true], ['campo', '🪓 Abater árvores', () => exPode('motosserra') || exPode('arraste')], ['repique', '🪵 Lançamento das toras', () => exPode('repique')], ['patios', '🚛 Esplanadas', () => exPode('baldeio') || exPode('repique') || exPode('romaneio')],
   ['romaneio', '📋 Romaneio', () => exPode('romaneio')], ['cadastros', '🏭 Clientes e veículos', () => exPode('romaneio')], ['producao', '💰 Produção', () => true], ['equipe', '👷 Colaboradores (R$/m³)', () => S.usuario?.papel === 'admin'], ['monitor', '🛰 Monitoramento', () => S.usuario?.papel === 'admin'],
   ['config', '⚙️ Configurar', () => S.usuario?.papel === 'admin'], ['envio', '📡 Enviar', () => true],
 ];
@@ -72,12 +72,12 @@ async function telaExploracao() {
   if (!vistas.some(v => v[0] === EX.vista)) EX.vista = 'campo';
   const pend = exPendentes();
   $('#aba-exploracao').innerHTML = `
-    <div class="botoes ex-vistas">${vistas.map(([id, nome]) => `<button data-exv="${id}" class="${EX.vista === id ? 'sel' : ''}">${nome}${id === 'envio' && pend ? ` (${pend})` : ''}</button>`).join('')}<button id="ex-consulta">📷 Ler etiqueta</button></div>
+    <div class="botoes ex-vistas">${vistas.map(([id, nome]) => `<button data-exv="${id}" class="${EX.vista === id ? 'sel' : ''}">${nome}${id === 'envio' && pend ? ` (${pend})` : ''}</button>`).join('')}${exPode('repique') || exPode('baldeio') || exPode('romaneio') ? '<button id="ex-consulta">📷 Ler etiqueta</button>' : ''}</div>
     ${!S.arvores.length ? '<div class="alerta">Este aparelho não tem as árvores do inventário. Importe o backup do inventário (aba Exportar) ou o pacote da exploração (Enviar → Receber).</div>' : ''}
     ${exFuncao() ? '' : '<div class="alerta">Seu usuário não tem função na exploração. Peça à administradora para definir (Projeto → Usuários).</div>'}
     <div id="ex-corpo"></div>`;
-  $('#ex-consulta').onclick = exConsultarTora;
-  $('#aba-exploracao .ex-vistas').onclick = e => { const b = e.target.closest('[data-exv]'); if (!b) return; if (b.dataset.exv === 'mapa') return mostrarAba('mapa'); EX.vista = b.dataset.exv; EX.doc = null; EX.colab = null; telaExploracao(); };
+  if ($('#ex-consulta')) $('#ex-consulta').onclick = exConsultarTora;
+  $('#aba-exploracao .ex-vistas').onclick = e => { const b = e.target.closest('[data-exv]'); if (!b) return; if (b.dataset.exv === 'mapa') return mostrarAba('mapa'); EX.vista = b.dataset.exv; EX.doc = null; EX.colab = null; EX.cubagem = false; telaExploracao(); };
   ({ campo: exVistaCampo, repique: exVistaRepique, patios: exVistaPatios, romaneio: exVistaRomaneio, producao: exVistaProducao, monitor: exVistaMonitor, config: exVistaConfig, envio: exVistaEnvio, cadastros: cadTela, abertura: exVistaAbertura, equipe: exVistaEquipe })[EX.vista]();
 }
 const exCorpo = html => { $('#ex-corpo').innerHTML = html; };
@@ -93,11 +93,11 @@ function exVistaCampo() {
   const corEtapa = { inventariada: '', abatida: 'laranja', nao_abatida: 'cinza', arrastada: 'azul', repicada: '' };
   exCorpo(`
     <div class="cartoes">
-      <div><b>${cont.inventariada}</b>para abater</div><div><b>${cont.abatida}</b>abatidas no chão</div><div><b>${cont.arrastada}</b>na esplanada</div>
-      <div><b>${cont.repicada}</b>repicadas</div><div><b>${cont.nao_abatida}</b>não abatidas</div><div><b>${(S.toras || []).filter(t => !t.anulado).length}</b>toras</div>
+      <div><b>${cont.inventariada}</b>para cortar</div><div><b>${cont.abatida}</b>cortadas (para arrastar)</div><div><b>${cont.arrastada}</b>na esplanada</div>
+      <div><b>${cont.repicada}</b>repicadas</div><div><b>${cont.nao_abatida}</b>não cortadas</div><div><b>${(S.toras || []).filter(t => !t.anulado).length}</b>toras</div>
     </div>
     <div class="linha2"><label>Plaqueta<input id="ex-busca" type="number" inputmode="numeric" value="${esc(EX.busca)}" placeholder="número da plaqueta"></label>
-      <label>Mostrar<select id="ex-etapa">${[['todas', 'Todas'], ['inventariada', 'Corte: para abater'], ['abatida', 'Corte: abatidas (para arrastar)'], ['arrastada', 'Corte: na esplanada'], ['repicada', 'Corte: repicadas'], ['nao_abatida', 'Corte: não abatidas'], ['outras', 'Remanescentes, porta-sementes e proibidas']].map(([v, t]) => `<option value="${v}" ${EX.etapa === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
+      <label>Mostrar<select id="ex-etapa">${[['todas', 'Todas'], ['inventariada', 'Corte: para cortar'], ['abatida', 'Corte: cortadas (para arrastar)'], ['arrastada', 'Corte: na esplanada'], ['repicada', 'Corte: repicadas'], ['nao_abatida', 'Corte: não cortadas'], ['outras', 'Remanescentes, porta-sementes e proibidas']].map(([v, t]) => `<option value="${v}" ${EX.etapa === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
     <label class="confirma"><input type="checkbox" id="ex-perto" ${EX.perto ? 'checked' : ''}> Mais perto de mim primeiro (GPS)</label>
     <div id="ex-card"></div>
     <table class="lista clicavel-linhas"><thead><tr><th>Plaq.</th><th>Espécie</th><th>Cat.</th><th>VCC</th><th>UT/Faixa</th><th>Situação</th>${eu ? '<th>m</th>' : ''}</tr></thead><tbody>
@@ -122,14 +122,14 @@ function exCartaoArvore(id) {
   let acoes = '';
   if (!corte) acoes = `<div class="aviso ex-naocortar"><b>NÃO CORTAR.</b> Esta árvore é <b>${esc(a.categoria)}</b>. Não precisa registrar nada.</div>`;
   else if (et === 'inventariada') {
-    if (exPode('motosserra')) acoes = `${exOperadorHtml('motosserra', 'Operador da motosserra')}<button class="principal" id="exa-abate">✔ Abatida</button>
-      <div class="rotulo">Não vai abater? Informe o motivo</div>
+    if (exPode('motosserra')) acoes = `${exOperadorHtml('motosserra', 'Operador da motosserra')}<button class="principal" id="exa-abate">🪓 ✔ Cortada</button>
+      <div class="rotulo">Não vai cortar? Informe o motivo</div>
       <div class="botoes" id="exa-motivos">${P.motivosNaoAbate.map(m => `<button data-mot="${esc(m)}">${esc(m)}</button>`).join('')}</div>
       <input id="exa-obs" placeholder="observação (opcional)">`;
-    else acoes = '<p class="dica">Aguardando o abate.</p>';
+    else acoes = '<p class="dica">Aguardando o corte (motosserra).</p>';
   } else if (et === 'abatida') {
-    if (exPode('arraste')) acoes = `${exOperadorHtml('arraste', 'Operador do arraste')}<label>Esplanada de destino<select id="exa-patio">${exOpcoesPatio('')}</select></label><button class="principal" id="exa-arraste">✔ Arrastada até a esplanada</button>`;
-    else acoes = '<p class="dica">Abatida. Aguardando o arraste.</p>';
+    if (exPode('arraste')) acoes = `${exOperadorHtml('arraste', 'Operador do arraste')}<label>Esplanada de destino<select id="exa-patio">${exOpcoesPatio('')}</select></label><button class="principal" id="exa-arraste">🚜 ✔ Arrastada para a esplanada</button>`;
+    else acoes = '<p class="dica">Cortada. Aguardando o arraste (trator).</p>';
   } else if (et === 'arrastada') {
     acoes = exPode('repique') ? `<button class="principal" id="exa-repique">Fazer o repique desta árvore</button>` : `<p class="dica">Na esplanada ${esc(EXP.patio(P, s.arraste?.patio)?.nome || '')}. Aguardando o repique.</p>`;
   } else if (et === 'nao_abatida') acoes = `<div class="alerta">Não abatida: ${esc(s.naoAbate.motivo)}${s.naoAbate.obs ? ' · ' + esc(s.naoAbate.obs) : ''}</div>`;
@@ -186,6 +186,11 @@ function exVistaRepique() {
     if (a) EX.repique = { arvoreId: a.id, patio: sit[a.id]?.arraste?.patio || '', toras: [exNovaTora([])] };
     EX.repiqueArv = null;
   }
+  if (EX.cubagem) {
+    exCorpo('<button class="link" id="exr-cubv">← voltar ao lançamento das toras</button><div id="ex-cub"></div>');
+    $('#exr-cubv').onclick = () => { EX.cubagem = false; exVistaRepique(); };
+    telaCubagem.alvo = $('#ex-cub'); telaCubagem(); return;
+  }
   const R = EX.repique, a = R && exArvores().find(x => x.id === R.arvoreId), s = R && sit[R.arvoreId];
   const fila = exArvores().filter(x => sit[x.id]?.etapa === 'arrastada').sort((x, y) => x.plaqueta - y.plaqueta);
   if (!R || !a) {
@@ -195,6 +200,10 @@ function exVistaRepique() {
       <h3>Na esplanada, aguardando repique (${fila.length})</h3>
       <table class="lista"><tr><th>Plaq.</th><th>Espécie</th><th>VCC inv.</th><th>Esplanada</th></tr>
       ${fila.map(x => `<tr class="clicavel" data-exrep="${x.id}"><td><b>${x.plaqueta}</b></td><td>${esc(exNomeEsp(x.codEsp))}</td><td>${br(x.vcc, 2)}</td><td>${esc(EXP.patio(P, sit[x.id].arraste?.patio)?.nome || '')}</td></tr>`).join('')}</table>`);
+    if (S.usuario?.papel === 'admin' || exFuncao() === 'encarregado') {
+      $('#ex-corpo').insertAdjacentHTML('afterbegin', '<button class="grande" id="exr-cub">📏 Cubagem rigorosa (fator de forma da próxima UPA)</button>');
+      $('#exr-cub').onclick = () => { EX.cubagem = true; exVistaRepique(); };
+    }
     const lanc = (S.toras || []).filter(t => !t.anulado).sort((x, y) => String(y.data).localeCompare(String(x.data)));
     $('#ex-corpo').insertAdjacentHTML('beforeend', `<h3>Toras lançadas (${lanc.length})</h3>
       <div style="overflow-x:auto"><table class="lista ex-lanc"><tr><th>Etiqueta</th><th>Árvore-mãe</th><th>Seção</th><th>Espécie</th><th>D1</th><th>D2</th><th>D3</th><th>D4</th><th>C. flor.</th><th>C. com.</th><th>Vol. flor.</th><th>Vol. com.</th><th>Data</th></tr>
@@ -509,27 +518,30 @@ function exVistaProducao() {
   if (!EX.de) { const d = new Date(); d.setDate(1); EX.de = d.toISOString().slice(0, 10); EX.ate = hoje; }
   const todos = EXP.producao(exArvores(), S.eventos, S.toras, S.romaneios, EX.de, EX.ate);
   const admin = S.usuario?.papel === 'admin' || exFuncao() === 'encarregado';
-  const lista = admin ? todos : todos.filter(p => p.login === S.usuario?.login);
+  const lista = admin || S.usuario?.funcao === 'romaneio' ? todos : todos.filter(p => p.login === S.usuario?.login);
   const COM = EXP.comissao(exArvores(), S.eventos, S.toras, exP().colaboradores || [], EX.de, EX.ate);
   const meuColab = (exP().colaboradores || []).find(c => c.login && c.login === S.usuario?.login);
-  const comLista = admin ? COM.lista : COM.lista.filter(p => meuColab && p.id === meuColab.id);
+  // comissão de todos: só administradora e Operacional (quem faz romaneio, NF e GF). Encarregado vê só produção em m³.
+  const veComissao = S.usuario?.papel === 'admin' || S.usuario?.funcao === 'romaneio';
+  const ehEncarregado = S.usuario?.papel !== 'admin' && exFuncao() === 'encarregado';
+  const comLista = veComissao ? COM.lista : ehEncarregado ? [] : COM.lista.filter(p => meuColab && p.id === meuColab.id);
   const nomeAtiv = Object.fromEntries(EXP.ATIV_COMISSAO);
   const totalGeral = comLista.reduce((x, p) => x + p.total, 0);
   const temProv = comLista.some(p => Object.values(p.ativ).some(l => l.m3Prov > 0));
   exCorpo(`
     <div class="linha2"><label>De<input type="date" id="exp-de" value="${EX.de}"></label><label>Até<input type="date" id="exp-ate" value="${EX.ate}"></label></div>
-    <h3>Comissão por m³</h3>
+    ${ehEncarregado ? '' : `<h3>Comissão por m³</h3>
     ${(exP().colaboradores || []).length ? '' : `<div class="alerta">Nenhum colaborador com valor por m³.${admin ? ' Cadastre em "Colaboradores (R$/m³)".' : ''}</div>`}
     <table class="lista"><tr><th>Colaborador</th><th>Atividade</th><th>Qtd</th><th>m³</th><th>R$/m³</th><th>R$</th></tr>
     ${comLista.map(p => Object.entries(p.ativ).map(([k, l], i) => `<tr><td>${i ? '' : esc(p.nome) + (p.semCadastro ? ' <span class="selo laranja">sem cadastro</span>' : '')}</td><td>${esc(nomeAtiv[k])}</td><td>${l.qtd}</td><td>${br(l.m3, 3)}${l.m3Prov > 0 ? '*' : ''}</td><td>${br(l.valorM3, 2)}</td><td>${br(l.valor, 2)}</td></tr>`).join('') + `<tr class="total"><td colspan="5"><b>Total ${esc(p.nome)}</b></td><td><b>${br(p.total, 2)}</b></td></tr>`).join('') || '<tr><td colspan="6">Nada no período.</td></tr>'}
-    ${admin && comLista.length > 1 ? `<tr class="total"><td colspan="5"><b>Total do período</b></td><td><b>${br(totalGeral, 2)}</b></td></tr>` : ''}</table>
+    ${veComissao && comLista.length > 1 ? `<tr class="total"><td colspan="5"><b>Total do período</b></td><td><b>${br(totalGeral, 2)}</b></td></tr>` : ''}</table>
     ${temProv ? '<p class="dica">* Inclui árvores ainda não repicadas: o volume é o do inventário (VCC) e muda para o volume medido nas toras quando o repique for lançado.</p>' : ''}
-    <p class="dica">Abate e arraste pagam pelo volume medido nas toras da árvore. Repique paga pelo volume das toras que a pessoa mediu. Registros desfeitos não pagam. "Sem cadastro" é registro feito sem operador cadastrado: cadastre a pessoa e o valor para entrar no pagamento.</p>
+    <p class="dica">Abate e arraste pagam pelo volume medido nas toras da árvore. Repique paga pelo volume das toras que a pessoa mediu. Registros desfeitos não pagam. "Sem cadastro" é registro feito sem operador cadastrado: cadastre a pessoa e o valor para entrar no pagamento.</p>`}
     <h3>Produção por usuário do app</h3>
     <table class="lista"><tr><th>Pessoa</th><th>Abate<br><small>árv · m³ inv.</small></th><th>Não abat.</th><th>Arraste<br><small>árv · m³</small></th><th>Repique<br><small>toras · m³</small></th><th>Baldeio<br><small>toras · m³</small></th><th>Carga<br><small>rom. · m³</small></th><th>Dias</th></tr>
     ${lista.map(p => `<tr><td>${esc(p.nome)}</td><td>${p.abates} · ${br(p.volAbate, 2)}</td><td>${p.naoAbates}</td><td>${p.arrastes} · ${br(p.volArraste, 2)}</td><td>${p.toras} · ${br(p.volRepique, 2)}</td><td>${p.baldeios} · ${br(p.volBaldeio, 2)}</td><td>${p.romaneios} · ${br(p.volCarga, 2)}</td><td>${p.dias}</td></tr>`).join('') || '<tr><td colspan="8">Nada no período.</td></tr>'}</table>
     <p class="dica">Abate e arraste usam o volume do inventário (VCC) da árvore; repique, baldeio e carga usam o volume medido nas toras. Registros desfeitos não contam.${admin ? '' : ' Você vê só a sua produção.'}</p>
-    ${admin ? '<button class="grande" id="exp-xl">Planilha de produção (.xlsx)</button>' : ''}
+    ${veComissao ? '<button class="grande" id="exp-xl">Planilha de produção e comissão (.xlsx)</button>' : ''}
     <p class="dica">O pagamento usa os dados que chegaram ao escritório. Mande os seus registros na aba Enviar.</p>`);
   $('#exp-de').onchange = e => { EX.de = e.target.value; exVistaProducao(); };
   $('#exp-ate').onchange = e => { EX.ate = e.target.value; exVistaProducao(); };

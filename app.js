@@ -371,7 +371,8 @@ function telaCubagem() {
     const st = CALC.estatisticas(porEsp[n]);
     return `<tr><td>${esc(n)}</td><td class="${st.n >= P.minCubagem ? 'bom' : 'ruim'}">${st.n}/${P.metaCubagem}</td><td>${br(st.media, 4)}</td><td>${br(st.cv, 1)}%</td></tr>`;
   }).join('');
-  $('#aba-cubagem').innerHTML = `
+  // a Cubagem saiu do menu e abre dentro de Exploração → Lançamento das toras (telaCubagem.alvo)
+  (telaCubagem.alvo?.isConnected ? telaCubagem.alvo : $('#aba-cubagem')).innerHTML = `
     <p class="dica">Cubagem rigorosa (Huber, seções de 2 m) das árvores abatidas, para o fator de forma da próxima UPA.</p>
     <label>Plaqueta da árvore abatida<input id="k-plaq" type="number" inputmode="numeric"></label>
     <div id="k-arv" class="calc"></div>
