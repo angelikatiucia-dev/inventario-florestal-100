@@ -2,7 +2,7 @@
 const EXP = require('../exploracao-calc.js');
 const MON = require('../monitoramento.js');
 const assert = require('assert');
-const p = EXP.PARAMETROS();
+const p = { ...EXP.PARAMETROS(), formulaVolume: 'smalian' };
 // Smalian: D pé 60 cm, ponta 50 cm, 5 m
 const v = EXP.volumeTora({ d1: 60, d2: 60, d3: 50, d4: 50, compComercial: 5 }, p);
 assert(Math.abs(v - (Math.PI*0.36/4 + Math.PI*0.25/4)/2*5) < 1e-9, v);
@@ -87,4 +87,15 @@ console.log('ok');
   assert.strictEqual(by.Tratorista.total, 12.5);
   assert.strictEqual(by.Repicador.total, 10);   // operador achado pelo login
   console.log('comissao ok');
+}
+
+// fórmula MT: florestal = Dm4² × Cf × π × 0,7 / 40000; comercial = Dponta² × Cc × 0,7854 / 10000
+{
+  const pm = EXP.PARAMETROS(), t = { d1: 62, d2: 60, d3: 55, d4: 53, compFlorestal: 5.2, compComercial: 5 };
+  const v = EXP.volumesTora(t, pm), dm = (62 + 60 + 55 + 53) / 4, dp = 54;
+  assert(Math.abs(v.florestal - dm * dm * 5.2 * Math.PI * 0.7 / 40000) < 1e-12);
+  assert(Math.abs(v.comercial - dp * dp * 5 * 0.7854 / 10000) < 1e-12);
+  assert.strictEqual(EXP.volumeTora(t, pm), v.comercial);
+  assert.strictEqual(EXP.volumeTora(t, { ...pm, volumeRomaneio: 'florestal' }), v.florestal);
+  console.log('formula mt ok', v.florestal.toFixed(4), v.comercial.toFixed(4));
 }

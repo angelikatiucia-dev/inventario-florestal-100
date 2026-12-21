@@ -9,8 +9,13 @@ const EXP = (() => {
     // período em que só sai para a serraria a tora que estiver na esplanada central (informado pela RT: 01/02 a 01/04).
     // VALIDAR na Resolução CTF 10/2017 e na AUTEX do projeto.
     restritivoIni: '02-01', restritivoFim: '04-01',
-    formulaVolume: 'smalian',         // 'smalian' ((AB base + AB ponta)/2 × L) ou 'media4' (π/4 × Dmédio² × L). VALIDAR com o modelo do SISFLORA
-    comprimentoVolume: 'comercial',   // comprimento usado no volume: 'comercial' ou 'florestal'
+    // 'mt' (informada pela administradora): volume florestal = (média D1..D4)² × C florestal × π × fator de forma / 40000;
+    //   volume comercial = (média D3, D4 na ponta)² × C comercial × 0,7854 / 10000. Diâmetros em cm, comprimentos em m.
+    // 'smalian' ((AB base + AB ponta)/2 × L) e 'media4' (π/4 × Dmédio² × L) ficam como alternativa.
+    formulaVolume: 'mt',
+    fatorForma: 0.7,
+    volumeRomaneio: 'comercial',      // volume que vale no romaneio, SISFLORA, NF e comissão: 'comercial' ou 'florestal'
+    comprimentoVolume: 'comercial',   // só para 'smalian' e 'media4': comprimento usado no volume
     gpsTolAbate: 50,                  // m entre o GPS de quem marcou o abate e a posição da árvore no inventário
     velMaxKmh: 6,                     // deslocamento entre dois abates do mesmo operador acima disso = registro suspeito
     volTolArvorePct: 30,              // alerta quando o volume das toras passa do VCC inventariado em mais de X%
@@ -38,7 +43,15 @@ const EXP = (() => {
   const media = (...v) => { const x = v.map(Number).filter(n => n > 0); return x.length ? x.reduce((s, n) => s + n, 0) / x.length : 0; };
 
   // volume geométrico da tora (m³). d1 e d2: diâmetros cruzados no pé (base); d3 e d4: na ponta (cm). Comprimento em m.
+  // volumes da tora pela fórmula 'mt': { florestal, comercial } em m³
+  function volumesTora(t, p = PARAMETROS()) {
+    const ff = +p.fatorForma || 0.7, dm = media(t.d1, t.d2, t.d3, t.d4), dp = media(t.d3, t.d4);
+    const florestal = dm > 0 && +t.compFlorestal > 0 ? dm * dm * +t.compFlorestal * Math.PI * ff / 40000 : 0;
+    const comercial = dp > 0 && +t.compComercial > 0 ? dp * dp * +t.compComercial * 0.7854 / 10000 : 0;
+    return { florestal, comercial };
+  }
   function volumeTora(t, p = PARAMETROS()) {
+    if (!p.formulaVolume || p.formulaVolume === 'mt') { const v = volumesTora(t, p); return p.volumeRomaneio === 'florestal' ? v.florestal : v.comercial; }
     const L = +(p.comprimentoVolume === 'florestal' ? t.compFlorestal : (t.compComercial || t.compFlorestal)) || 0;
     const db = media(t.d1, t.d2), dp = media(t.d3, t.d4);
     if (!L || !db) return 0;
@@ -288,12 +301,12 @@ const EXP = (() => {
   // Planilha de toras para lançar no SISFLORA 2.0 (um registro por tora). O layout oficial de importação não foi publicado:
   // as colunas seguem o romaneio usado em campo e devem ser conferidas com o modelo do SISFLORA antes do primeiro lançamento.
   const CAB_TORAS = ['ETIQUETA', 'NUM_TORA', 'NUM_ARVORE', 'SECAO', 'UPA', 'UT', 'COD_ESP_SEMA', 'NOME_CIENTIFICO', 'NOME_POPULAR',
-    'D1_BASE_CM', 'D2_BASE_CM', 'D3_PONTA_CM', 'D4_PONTA_CM', 'COMP_FLORESTAL_M', 'COMP_COMERCIAL_M', 'VOLUME_M3', 'ESPLANADA', 'DATA_REPIQUE', 'RESPONSAVEL'];
+    'D1_BASE_CM', 'D2_BASE_CM', 'D3_PONTA_CM', 'D4_PONTA_CM', 'COMP_FLORESTAL_M', 'COMP_COMERCIAL_M', 'VOL_FLORESTAL_M3', 'VOL_COMERCIAL_M3', 'VOLUME_M3', 'ESPLANADA', 'DATA_REPIQUE', 'RESPONSAVEL'];
   function linhasToras(toras, arvoresPorId, especieDe, p) {
     return toras.map(t => {
       const a = arvoresPorId[t.arvoreId] || {}, e = especieDe(t.codEsp) || {};
       return [+t.etiqueta, t.codigo, +t.plaqueta, t.secao, a.upa ?? '', a.ut ?? '', e.codSema || e.cod || t.codEsp, e.cientifico || '', e.nome || '',
-        +t.d1 || '', +t.d2 || '', +t.d3 || '', +t.d4 || '', +t.compFlorestal || '', +t.compComercial || '', +(+t.volume).toFixed(4), patio(p, t.patio)?.nome || '', String(t.data).slice(0, 10), t.nome || t.login];
+        +t.d1 || '', +t.d2 || '', +t.d3 || '', +t.d4 || '', +t.compFlorestal || '', +t.compComercial || '', t.volFlorestal != null ? +(+t.volFlorestal).toFixed(4) : '', t.volComercial != null ? +(+t.volComercial).toFixed(4) : '', +(+t.volume).toFixed(4), patio(p, t.patio)?.nome || '', String(t.data).slice(0, 10), t.nome || t.login];
     });
   }
 
@@ -362,7 +375,7 @@ const EXP = (() => {
     return { resumo, itens: R.sort((a, b) => ordem[a.nivel] - ordem[b.nivel] || a.regra.localeCompare(b.regra)) };
   }
 
-  return { comissao, ATIV_COMISSAO, SIS_ABA, SIS_CAB, linhasSisflora, lerSisflora, conciliar, PARAMETROS, FUNCOES, volumeTora, letra, codigoTora, situacoes, ETAPAS, noRestritivo, ehCentral, patio, lerEtiqueta, textoQr, etiquetaGerada, proximaEtiqueta,
+  return { comissao, ATIV_COMISSAO, SIS_ABA, SIS_CAB, linhasSisflora, lerSisflora, conciliar, PARAMETROS, FUNCOES, volumeTora, volumesTora, letra, codigoTora, situacoes, ETAPAS, noRestritivo, ehCentral, patio, lerEtiqueta, textoQr, etiquetaGerada, proximaEtiqueta,
     autorizadoPorEspecie, balanco, producao, auditar, dentroPoligonos, CAB_TORAS, linhasToras };
 })();
 if (typeof module !== 'undefined') module.exports = EXP;

@@ -158,3 +158,12 @@ Bibliotecas de QR em `vendor/qr`: qrcode-generator (MIT) e jsQR (Apache 2.0).
 - A aba **Produção** mostra a comissão de cada colaborador no período: quantidade, m³, R$/m³ e total. Abate e arraste pagam pelo volume medido nas toras da árvore; antes do repique usam o VCC do inventário, marcado com * (provisório). Repique paga pelo volume das toras medidas. Registros anulados não pagam.
 - A planilha de produção ganhou as abas COMISSAO (com CPF e PIX) e COMISSAO_DETALHE (árvore por árvore, tora por tora).
 - A lista de colaboradores vai para os celulares no pacote da abertura e no backup do projeto.
+
+### Lançamento da tora no repique (1.0.14)
+
+Cada tora tem etiqueta (número ou QR), árvore-mãe, seção (A, B, C… do pé para a ponta), D1 e D2 no pé, D3 e D4 na ponta (cm), comprimento florestal e comprimento comercial (m). O app calcula:
+
+- **Volume florestal** = (média de D1, D2, D3, D4)² × comprimento florestal × π × 0,7 ÷ 40.000
+- **Volume comercial** = (média de D3 e D4)² × comprimento comercial × 0,7854 ÷ 10.000
+
+O fator de forma (0,7) e o volume que vale no romaneio, no SISFLORA, na NF e na comissão (comercial, por padrão) ficam em Configurar. As planilhas trazem as colunas VOL_FLORESTAL_M3 e VOL_COMERCIAL_M3.
