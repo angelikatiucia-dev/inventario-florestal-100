@@ -38,7 +38,7 @@ async function exAnular(loja, obj, motivo) {
 // ---------- tela ----------
 const EX_VISTAS = [
   ['abertura', 'Abertura (shapes aprovados)', () => S.usuario?.papel === 'admin'], ['mapa', '🗺 Mapa', () => true], ['campo', 'Árvores', () => true], ['repique', 'Repique', () => exPode('repique')], ['patios', 'Esplanadas', () => exPode('baldeio') || exPode('repique') || exPode('romaneio')],
-  ['romaneio', 'Romaneio', () => exPode('romaneio')], ['cadastros', 'Clientes e veículos', () => exPode('romaneio')], ['producao', 'Produção', () => true], ['monitor', 'Monitoramento', () => S.usuario?.papel === 'admin'],
+  ['romaneio', 'Romaneio', () => exPode('romaneio')], ['cadastros', 'Clientes e veículos', () => exPode('romaneio')], ['producao', 'Produção', () => true], ['comissao', 'Comissões (R$/m³)', () => S.usuario?.papel === 'admin'], ['monitor', 'Monitoramento', () => S.usuario?.papel === 'admin'],
   ['config', 'Configurar', () => S.usuario?.papel === 'admin'], ['envio', 'Enviar', () => true],
 ];
 async function telaExploracao() {
@@ -58,7 +58,7 @@ async function telaExploracao() {
     <div id="ex-corpo"></div>`;
   $('#ex-consulta').onclick = exConsultarTora;
   $('#aba-exploracao .ex-vistas').onclick = e => { const b = e.target.closest('[data-exv]'); if (!b) return; if (b.dataset.exv === 'mapa') return mostrarAba('mapa'); EX.vista = b.dataset.exv; EX.doc = null; telaExploracao(); };
-  ({ campo: exVistaCampo, repique: exVistaRepique, patios: exVistaPatios, romaneio: exVistaRomaneio, producao: exVistaProducao, monitor: exVistaMonitor, config: exVistaConfig, envio: exVistaEnvio, cadastros: cadTela, abertura: exVistaAbertura })[EX.vista]();
+  ({ campo: exVistaCampo, repique: exVistaRepique, patios: exVistaPatios, romaneio: exVistaRomaneio, producao: exVistaProducao, comissao: exVistaComissao, monitor: exVistaMonitor, config: exVistaConfig, envio: exVistaEnvio, cadastros: cadTela, abertura: exVistaAbertura })[EX.vista]();
 }
 const exCorpo = html => { $('#ex-corpo').innerHTML = html; };
 
@@ -450,6 +450,58 @@ function exVistaProducao() {
     for (const t of S.toras) if (dentro(t.data)) det.push([t.data.replace('T', ' ').slice(0, 16), t.nome || t.login, 'repique', t.plaqueta, t.codigo, t.etiqueta, exNomeEsp(t.codEsp), r(t.volume), t.anulado ? 'sim' : '']);
     for (const m of S.romaneios) if (dentro(m.data)) det.push([m.data.replace('T', ' ').slice(0, 16), m.nome || m.login, 'romaneio ' + m.numero, '', m.toras.length + ' toras', '', '', r(m.toras.reduce((s, id) => s + (S.toras.find(t => t.id === id)?.volume || 0), 0)), m.anulado ? 'sim' : '']);
     baixar(nomeArq(`Producao_${EX.de}_a_${EX.ate}`) + '.xlsx', xlsx([{ nome: 'PRODUCAO', linhas: [cab, ...linhas] }, { nome: 'DETALHE', linhas: det.sort((a, b) => String(a[0]).localeCompare(String(b[0]))) }]));
+  };
+}
+
+// ----- Comissões por m³ (administradora): cadastro dos colaboradores e cálculo do período -----
+async function exVistaComissao() {
+  const P = exP(); P.colaboradores = P.colaboradores || [];
+  const usuarios = (await AUTH.usuarios()).filter(u => !u.inativo).sort((a, b) => (a.nome || a.login).localeCompare(b.nome || b.login));
+  const hoje = new Date().toISOString().slice(0, 10);
+  if (!EX.de) { const d = new Date(); d.setDate(1); EX.de = d.toISOString().slice(0, 10); EX.ate = hoje; }
+  const FN = EXP.COMISSAO_FUNCOES, nomeFn = f => FN.find(x => x[0] === f)?.[1] || f;
+  const prod = EXP.producao(exArvores(), S.eventos, S.toras, S.romaneios, EX.de, EX.ate), C = EXP.comissoes(P.colaboradores, prod);
+  const total = C.reduce((s, l) => s + l.valor, 0), rs = v => 'R$ ' + (v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const linha = (c, i) => `<div class="ex-ficha"${c.inativo ? ' style="opacity:.6"' : ''}>
+    <div class="linha2"><label>Nome<input data-cn="${i}" value="${esc(c.nome || '')}"></label><label>Função<select data-cf="${i}">${FN.map(([v, t]) => `<option value="${v}" ${c.funcao === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
+    <div class="linha2"><label>Valor por m³ (R$)<input data-cv="${i}" type="number" step="0.01" inputmode="decimal" value="${c.valorM3 ?? ''}" placeholder="0,00"></label><label>Usuário do app<select data-cl="${i}"><option value="">— não usa celular</option>${usuarios.map(u => `<option value="${esc(u.login)}" ${c.login === u.login ? 'selected' : ''}>${esc(u.nome || u.login)}</option>`).join('')}</select></label></div>
+    <div class="linha2"><label>CPF<input data-ccpf="${i}" value="${esc(c.cpf || '')}"></label><label>PIX (opcional)<input data-cpix="${i}" value="${esc(c.pix || '')}"></label></div>
+    <label class="confirma"><input type="checkbox" data-ca="${i}" ${c.inativo ? '' : 'checked'}> ativo (desmarque quem saiu da equipe)</label></div>`;
+  exCorpo(`
+    <h3>Colaboradores com comissão por m³</h3>
+    <p class="dica">Cadastre quem recebe por metro cúbico explorado: operador de motosserra, operador do arraste e repique, cada um com o seu valor em R$/m³. Se a mesma pessoa faz duas funções, cadastre uma linha para cada função.</p>
+    ${P.colaboradores.map(linha).join('') || '<p class="dica">Ninguém cadastrado ainda.</p>'}
+    <div class="linha2"><button id="exk-add">+ Colaborador</button><button class="principal" id="exk-salvar">Salvar colaboradores</button></div>
+    <p class="dica">Com usuário do app, a comissão usa o volume que esse usuário registrou. Sem usuário (a pessoa não usa celular e o encarregado registra), o volume da função que não é de ninguém vinculado é dividido em partes iguais entre os sem usuário daquela função. Abate e arraste usam o VCC do inventário da árvore; repique usa o volume medido nas toras. Registros desfeitos não contam.</p>
+    <h3>Comissão do período</h3>
+    <div class="linha2"><label>De<input type="date" id="exk-de" value="${EX.de}"></label><label>Até<input type="date" id="exk-ate" value="${EX.ate}"></label></div>
+    <table class="lista"><tr><th>Colaborador</th><th>Função</th><th>Qtd.</th><th>m³</th><th>R$/m³</th><th>Comissão</th></tr>
+    ${C.map(l => `<tr><td>${esc(l.nome)}${l.regra === 'equipe' ? `<br><small>sem usuário${l.dividido > 1 ? ` · dividido por ${l.dividido}` : ''}</small>` : ''}</td><td>${esc(nomeFn(l.funcao))}</td><td>${br(l.quant, l.dividido > 1 ? 1 : 0)} árv.</td><td>${br(l.vol, 3)}</td><td>${br(l.valorM3, 2)}</td><td><b>${rs(l.valor)}</b></td></tr>`).join('') || '<tr><td colspan="6">Cadastre os colaboradores acima.</td></tr>'}
+    ${C.length ? `<tr><td colspan="5"><b>Total</b></td><td><b>${rs(total)}</b></td></tr>` : ''}</table>
+    ${C.some(l => !l.valorM3) ? '<div class="alerta">Há colaborador sem valor por m³.</div>' : ''}
+    ${C.length ? '<button class="grande" id="exk-xl">Planilha de comissões (.xlsx)</button>' : ''}
+    <p class="dica">O cálculo usa os registros que chegaram a este aparelho. Receba os pacotes da equipe (aba Enviar) antes de fechar o pagamento.</p>`);
+  const ler = () => {
+    const q = (k, i) => $(`[data-${k}="${i}"]`);
+    P.colaboradores.forEach((c, i) => Object.assign(c, { nome: q('cn', i).value.trim(), cpf: q('ccpf', i).value.trim(), pix: q('cpix', i).value.trim(), funcao: q('cf', i).value, valorM3: num(q('cv', i).value), login: q('cl', i).value, inativo: !q('ca', i).checked }));
+  };
+  $('#exk-add').onclick = () => { ler(); P.colaboradores.push({ id: uid(), nome: '', funcao: 'motosserra', valorM3: null, login: '' }); exVistaComissao(); };
+  $('#exk-salvar').onclick = async () => {
+    ler(); P.colaboradores = P.colaboradores.filter(c => c.nome || c.valorM3);
+    if (P.colaboradores.some(c => !c.nome)) return avisar('Informe o nome de cada colaborador.', 'erro');
+    if (P.colaboradores.some(c => c.valorM3 == null || c.valorM3 < 0)) return avisar('Informe o valor por m³ de cada colaborador.', 'erro');
+    const dup = P.colaboradores.filter(c => !c.inativo && c.login).map(c => c.funcao + '|' + c.login);
+    if (new Set(dup).size !== dup.length) return avisar('O mesmo usuário está em duas linhas da mesma função.', 'erro');
+    await salvarProjeto(); avisar('Colaboradores salvos.'); exVistaComissao();
+  };
+  $('#exk-de').onchange = e => { EX.de = e.target.value; exVistaComissao(); };
+  $('#exk-ate').onchange = e => { EX.ate = e.target.value; exVistaComissao(); };
+  if ($('#exk-xl')) $('#exk-xl').onclick = () => {
+    const r = v => +(+v || 0).toFixed(4);
+    const cab = ['COLABORADOR', 'CPF', 'PIX', 'FUNCAO', 'USUARIO_APP', 'REGRA', 'ARVORES', 'M3', 'VALOR_M3', 'COMISSAO'];
+    const linhas = C.map(l => [l.nome, l.cpf, l.pix, nomeFn(l.funcao), l.login, l.regra === 'equipe' ? `sem usuário (÷${l.dividido})` : 'registros do usuário', r(l.quant), r(l.vol), l.valorM3, l.valor]);
+    linhas.push(['TOTAL', '', '', '', '', '', '', r(C.reduce((s, l) => s + l.vol, 0)), '', +total.toFixed(2)]);
+    baixar(nomeArq(`Comissoes_${EX.de}_a_${EX.ate}`) + '.xlsx', xlsx([{ nome: 'COMISSOES', linhas: [['PERIODO', `${EX.de} a ${EX.ate}`], [], cab, ...linhas] }]));
   };
 }
 

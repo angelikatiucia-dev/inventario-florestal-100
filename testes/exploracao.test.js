@@ -41,6 +41,21 @@ const sit = EXP.situacoes(ev, toras); assert.equal(sit.a.etapa, 'repicada'); ass
 const pr = EXP.producao(arv, ev, toras, rom, '2026-01-01', '2027-12-31');
 const joao = pr.find(x => x.login === 'joao'); assert.equal(joao.abates, 3); assert.equal(pr.find(x => x.login === 'rep').toras, 2);
 const bal = EXP.balanco(arv, sit, toras, rom, P); const lx = bal.find(l => l.codEsp === 'X'); assert.equal(lx.autorizado, 4); assert(lx.passou); assert.equal(lx.volCarregado, 2.5);
+// comissão por m³: vinculado ao usuário ou dividido entre os sem usuário
+{
+  const col = [
+    { id: 'c1', nome: 'João', funcao: 'motosserra', valorM3: 10, login: 'joao' },
+    { id: 'c2', nome: 'Pedro', funcao: 'arraste', valorM3: 4 },
+    { id: 'c3', nome: 'Rep', funcao: 'repique', valorM3: 5, login: 'rep' },
+    { id: 'c4', nome: 'Antigo', funcao: 'repique', valorM3: 99, inativo: true },
+  ];
+  const C = EXP.comissoes(col, pr), por = id => C.find(x => x.id === id);
+  assert.equal(C.length, 3); assert.equal(por('c1').vol, 6); assert.equal(por('c1').valor, 60);
+  assert.equal(por('c2').regra, 'equipe'); assert.equal(por('c2').vol, 3); assert.equal(por('c2').valor, 12);
+  assert.equal(por('c3').valor, 22.5); assert.equal(por('c3').quant, 1);
+  const C2 = EXP.comissoes([{ id: 'x', nome: 'A', funcao: 'motosserra', valorM3: 7 }, { id: 'y', nome: 'B', funcao: 'motosserra', valorM3: 7 }], pr);
+  assert.equal(C2[0].vol, 3); assert.equal(C2[0].valor, 21); assert.equal(C2[1].dividido, 2);
+}
 // anulação: abate desfeito não conta
 const ev2 = ev.map(e => e.id === 'e2' ? { ...e, anulado: true } : e);
 assert.equal(EXP.producao(arv, ev2, toras, rom).find(x => x.login === 'joao').abates, 2);

@@ -133,6 +133,8 @@ A aba **Exploração** abre no celular de cada pessoa da equipe, sem internet. C
 
 **Produção.** Por pessoa e por período: abates e arrastes (com o VCC do inventário), toras e volume do repique, baldeio, romaneios e dias trabalhados. Planilha para o pagamento por produção com o detalhe de cada registro.
 
+**Comissões (R$/m³), só administradora.** Exploração → Comissões. Cadastro de quem recebe comissão por metro cúbico explorado: operador de motosserra, operador do arraste e repique, cada um com nome, CPF, PIX (opcional) e valor em R$/m³. Quem faz duas funções tem uma linha para cada uma. Vincule a pessoa ao usuário dela no app: a comissão usa o volume que esse usuário registrou. Quem não usa celular (o encarregado registra) fica sem usuário, e o volume da função que não é de ninguém vinculado é dividido em partes iguais entre os sem usuário daquela função. Abate e arraste usam o VCC do inventário; repique usa o volume medido nas toras. Escolha o período e baixe a planilha de comissões (.xlsx). Os colaboradores ficam salvos no projeto e vão no backup.
+
 **Envio ao escritório.** Não há servidor: cada celular guarda os registros. Quando pega internet, o app avisa e a pessoa toca em **Enviar**, que gera um pacote (.json) para mandar por WhatsApp ou e-mail. No escritório, a administradora recebe os pacotes na mesma tela. O backup geral também leva a exploração.
 
 **Monitoramento (administradora).**

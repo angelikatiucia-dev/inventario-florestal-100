@@ -144,6 +144,31 @@ const EXP = (() => {
     return Object.values(r).map(p => ({ ...p, dias: p.dias.size })).sort((a, b) => a.nome.localeCompare(b.nome));
   }
 
+  // Comissão por m³ explorado. Cada colaborador tem uma função (motosserra, arraste ou repique) e um valor em R$/m³.
+  // Vinculado a um usuário do app: recebe sobre o volume que esse usuário registrou na etapa.
+  // Sem usuário (não usa celular, o encarregado registra): o volume da etapa que não é de nenhum colaborador vinculado
+  // é dividido em partes iguais entre os colaboradores sem usuário daquela função.
+  const COMISSAO_FUNCOES = [
+    ['motosserra', 'Operador de motosserra (abate)', 'volAbate', 'abates'],
+    ['arraste', 'Operador do arraste', 'volArraste', 'arrastes'],
+    ['repique', 'Repique', 'volRepique', 'arvRepique'],
+  ];
+  function comissoes(colaboradores, prod) {
+    const linhas = [], ativos = (colaboradores || []).filter(c => !c.inativo && c.nome);
+    for (const [f, , chave, qtd] of COMISSAO_FUNCOES) {
+      const cs = ativos.filter(c => c.funcao === f), vinc = new Set(cs.filter(c => c.login).map(c => c.login)), soltos = cs.filter(c => !c.login);
+      const resto = prod.filter(p => !vinc.has(p.login)), volResto = resto.reduce((s, p) => s + (p[chave] || 0), 0), qResto = resto.reduce((s, p) => s + (p[qtd] || 0), 0);
+      for (const c of cs) {
+        const p = c.login ? prod.find(x => x.login === c.login) : null, n = soltos.length;
+        const vol = c.login ? (p?.[chave] || 0) : volResto / n, quant = c.login ? (p?.[qtd] || 0) : qResto / n;
+        const valorM3 = +c.valorM3 || 0;
+        linhas.push({ id: c.id, nome: c.nome, cpf: c.cpf || '', pix: c.pix || '', funcao: f, login: c.login || '', regra: c.login ? 'usuario' : 'equipe', dividido: c.login ? 1 : n,
+          quant, vol, valorM3, valor: Math.round(vol * valorM3 * 100) / 100 });
+      }
+    }
+    return linhas;
+  }
+
   function dentroAnel(p, anel) {
     let c = false;
     for (let i = 0, j = anel.length - 1; i < anel.length; j = i++) {
@@ -327,6 +352,6 @@ const EXP = (() => {
   }
 
   return { SIS_ABA, SIS_CAB, linhasSisflora, lerSisflora, conciliar, PARAMETROS, FUNCOES, volumeTora, letra, codigoTora, situacoes, ETAPAS, noRestritivo, ehCentral, patio, lerEtiqueta, textoQr, etiquetaGerada, proximaEtiqueta,
-    autorizadoPorEspecie, balanco, producao, auditar, dentroPoligonos, CAB_TORAS, linhasToras };
+    autorizadoPorEspecie, balanco, producao, COMISSAO_FUNCOES, comissoes, auditar, dentroPoligonos, CAB_TORAS, linhasToras };
 })();
 if (typeof module !== 'undefined') module.exports = EXP;
