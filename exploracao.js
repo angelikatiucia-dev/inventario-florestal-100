@@ -782,19 +782,19 @@ function exVistaEnvio() {
     <button class="grande" id="exe-tudo">Gerar pacote com tudo da exploração</button>
     <p class="dica">Quando o celular pegar internet, toque em Enviar e mande o arquivo pelo WhatsApp ou e-mail para a administradora. No escritório, ela recebe o pacote aqui embaixo. Os registros não saem do celular: o pacote é uma cópia.</p>
     <h3>Receber pacotes (da equipe ou de abertura)</h3>
-    <input type="file" id="exe-receber" accept=".json,application/json" multiple>
+    <input type="file" id="exe-receber" multiple>
     ${admin ? `<h3>Mandar o projeto para a equipe</h3><p class="dica">Os celulares da exploração precisam das árvores do inventário, do mapa e da configuração (esplanadas, etiquetas). Mande o backup do projeto (aba Exportar) e o pacote do mapa, e um pacote com tudo da exploração para a equipe ver o que já foi feito.</p>` : ''}`);
   const gerar = async soNovos => {
     const sel = l => (l || []).filter(x => !soNovos || !x.enviado);
     const pac = { tipo: 'florest-exploracao', versao: 1, data: new Date().toISOString(), de: S.usuario?.login, nome: S.usuario?.nome, imovel: S.projeto.imovel, eventos: sel(S.eventos), toras: sel(S.toras), romaneios: sel(S.romaneios), clientes: sel(S.clientes), veiculos: sel(S.veiculos), trilhas: sel((S.trilhas || []).filter(t => t.fim)), explo: admin ? exP() : undefined };
     const total = pac.eventos.length + pac.toras.length + pac.romaneios.length + pac.clientes.length + pac.veiculos.length + pac.trilhas.length; if (!total) return avisar('Nada novo para enviar.', 'erro');
-    baixar(nomeArq('Exploracao_' + (S.usuario?.login || 'aparelho') + '_' + new Date().toTimeString().slice(0, 5).replace(':', 'h')) + '.json', JSON.stringify(pac), 'application/json');
+    baixar(nomeArq('Exploracao_' + (S.usuario?.login || 'aparelho') + '_' + new Date().toTimeString().slice(0, 5).replace(':', 'h')) + '.txt', JSON.stringify(pac), 'text/plain');
     for (const [loja, l] of [['exploracao', pac.eventos], ['toras', pac.toras], ['romaneios', pac.romaneios], ['clientes', pac.clientes], ['veiculos', pac.veiculos], ['trilhas', pac.trilhas]]) for (const x of l) if (!x.enviado) { x.enviado = true; await DB.salvar(loja, x); }
     avisar(`${total} registro(s) no pacote.`); exVistaEnvio(); exAvisoRede();
   };
   $('#exe-enviar').onclick = () => gerar(true); $('#exe-tudo').onclick = () => gerar(false);
   $('#exe-receber').onchange = async e => {
-    try { let msg = []; for (const f of e.target.files) msg.push(await exReceberPacote(JSON.parse(await f.text()))); avisar(msg.join(' ')); telaExploracao(); }
+    try { let msg = []; for (const f of e.target.files) msg.push(await exReceberPacote(lerPacote(await f.text()))); avisar(msg.join(' ')); telaExploracao(); }
     catch (err) { avisar(err.message, 'erro'); }
   };
 }

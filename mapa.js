@@ -426,14 +426,14 @@ function ligarGestos(c) {
 }
 
 async function importarPacoteMapa(e) {
-  try {
-    const p = JSON.parse(await lerArquivoTexto(e.target));
-    if (p.tipo !== 'pacote-mapa') throw new Error('Arquivo não é um pacote de mapa.');
-    S.mapa = p; await DB.salvarConfig('mapa', p); MAPA.vista = null;
-    if (p.zona) S.projeto.zonaUtm = p.zona;
-    if (!S.projeto.imovel) S.projeto.imovel = p.nome;
-    S.projeto.faixas = numerarFaixas(p, {});   // cada mapa novo gera as faixas dele
-    await salvarProjeto();
-    avisar(`Mapa carregado: ${p.nome}. ${S.projeto.faixas.length} faixas.`); mostrarAba('mapa');
-  } catch (err) { avisar(err.message, 'erro'); }
+  try { await aplicarPacoteMapa(lerPacote(await lerArquivoTexto(e.target))); } catch (err) { avisar(err.message, 'erro'); }
+}
+async function aplicarPacoteMapa(p) {
+  if (p.tipo !== 'pacote-mapa') throw new Error('Arquivo não é um pacote de mapa.');
+  S.mapa = p; await DB.salvarConfig('mapa', p); MAPA.vista = null;
+  if (p.zona) S.projeto.zonaUtm = p.zona;
+  if (!S.projeto.imovel) S.projeto.imovel = p.nome;
+  S.projeto.faixas = numerarFaixas(p, {});   // cada mapa novo gera as faixas dele
+  await salvarProjeto();
+  avisar(`Mapa carregado: ${p.nome}. ${S.projeto.faixas.length} faixas.`); mostrarAba('mapa');
 }

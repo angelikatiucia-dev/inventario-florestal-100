@@ -22,7 +22,7 @@ Versão 1 (19/12/2026). Segue a especificação aprovada da ficha de campo.
 - Para instalar no Android com GPS, o app precisa estar publicado num endereço https.
 
 ## Mapa do projeto
-O pacote de mapa (.json) é gerado no escritório com `ferramentas/gerar_pacote_mapa.py`, a partir da imagem GeoTIFF e dos shapefiles (os mesmos do Avenza). Os pacotes ficam só na pasta do computador e não vão para o GitHub, porque têm os limites do imóvel. Para levar ao celular, mande o arquivo por WhatsApp ou cabo e carregue na aba Mapa.
+O pacote de mapa (.json ou .txt; para o Android, prefira .txt) é gerado no escritório com `ferramentas/gerar_pacote_mapa.py`, a partir da imagem GeoTIFF e dos shapefiles (os mesmos do Avenza). Os pacotes ficam só na pasta do computador e não vão para o GitHub, porque têm os limites do imóvel. Para levar ao celular, mande o arquivo por WhatsApp ou cabo e carregue na aba Mapa.
 
 ## Instalar no celular e no computador
 Endereço: https://angelikatiucia-dev.github.io/inventario-florestal-100/
@@ -37,7 +37,7 @@ Endereço: https://angelikatiucia-dev.github.io/inventario-florestal-100/
 - A administradora cadastra a equipe na aba **Projeto → Usuários** (papel Campo ou Administrador), troca senhas e desativa usuários.
 - Usuário de **Campo** não vê a aba Projeto nem o botão de apagar dados.
 - Cada árvore, trilha e foto grava quem coletou (`coletor`).
-- Para levar os logins para outro celular: **Exportar usuários (.json)** e importar na tela de primeiro acesso. O backup também leva os usuários.
+- Para levar os logins para outro celular: **Exportar usuários (.txt)** e importar na tela de primeiro acesso. No Android, também dá para tocar no arquivo no WhatsApp e escolher **Florest**. O backup também leva os usuários.
 - As senhas ficam só no aparelho, protegidas (PBKDF2), nunca em texto. Esqueceu a senha: outra pessoa administradora troca. Tenha sempre 2 administradores.
 
 ## Tipo de projeto e parcelas (aba Parcelas)
@@ -105,7 +105,7 @@ A aba **Exploração** abre no celular de cada pessoa da equipe, sem internet. C
 **Abertura da exploração (administradora, Exploração → Configurar).** Antes de começar, o app pede:
 - Dados da AUTEX e do detentor: número e validade da AUTEX, prefixo do código das árvores no SISFLORA (vem com a AUTEX), nome, CPF ou CNPJ, inscrição estadual (para a NF) e CC-SEMA do detentor.
 - Os arquivos aprovados pela SEMA em shape (.zip ou .shp/.dbf/.prj): UPA, UT, estradas, esplanadas, faixas e o inventário aprovado (INVENTARIO.shp, pontos, colunas do modelo SEMA: NUM_ARVORE, COD_UPA, COD_UT, FAIXA, CATEGORIA, COD_ESSEN, CAP, ALTURA, VCC, VSC…). O app reconhece cada arquivo pelo nome e a administradora confere antes de aplicar. As esplanadas viram os pátios (a que tem "central" ou "principal" no nome já fica como central). O volume aprovado (VCC/VSC do shape) passa a valer no saldo e nas comparações.
-- Um checklist mostra o que falta. Depois, o **pacote de abertura** (.json) leva configuração, mapa, inventário aprovado e logins para os celulares: no primeiro acesso, ele é importado na tela de login.
+- Um checklist mostra o que falta. Depois, o **pacote de abertura** (.txt) leva configuração, mapa, inventário aprovado e logins para os celulares: no primeiro acesso, ele é importado na tela de login.
 
 **Árvores (motosserrista e arraste).** Lista e mapa com todas as árvores do inventário. Tocar numa árvore (na lista ou no mapa) abre a ficha de campo do inventário: espécie, categoria, CAP, DAP, altura, VCC, VSC, UT, faixa, X e Y e a distância de quem está com o celular. O mapa mostra a infraestrutura do pacote de mapa (UPA, UT, faixas, estradas e esplanadas) e pinta as árvores de corte pela etapa: para abater, abatida, na esplanada, repicada, não abatida.
 - Árvore de corte: o motosserrista confere a plaqueta e marca **Abatida**. Se não abater, marca o motivo (oca, morta, danificada, rachada, inacessível, outro).
@@ -135,7 +135,7 @@ A aba **Exploração** abre no celular de cada pessoa da equipe, sem internet. C
 
 **Produção.** Por pessoa e por período: abates e arrastes (com o VCC do inventário), toras e volume do repique, baldeio, romaneios e dias trabalhados. Planilha para o pagamento por produção com o detalhe de cada registro.
 
-**Envio ao escritório.** Não há servidor: cada celular guarda os registros. Quando pega internet, o app avisa e a pessoa toca em **Enviar**, que gera um pacote (.json) para mandar por WhatsApp ou e-mail. No escritório, a administradora recebe os pacotes na mesma tela. O backup geral também leva a exploração.
+**Envio ao escritório.** Não há servidor: cada celular guarda os registros. Quando pega internet, o app avisa e a pessoa toca em **Enviar**, que gera um pacote (.txt) para mandar por WhatsApp ou e-mail. No escritório, a administradora recebe os pacotes na mesma tela. O backup geral também leva a exploração.
 
 **Monitoramento (administradora).**
 - Inconsistências: abate de árvore que não é de corte; abate marcado longe da árvore (GPS de quem marcou x posição do inventário, para pegar árvore marcada sem a equipe ter chegado ao local); exploração e árvore abatida fora da UPA; deslocamento impossível entre dois abates; arraste ou repique sem abate; toras de árvore não abatida; espécie da tora diferente da árvore; volume acima do inventariado, acima de 40 m³ ou toras mais compridas que o dobro da altura; volume das toras quase igual ao do inventário em muitas árvores; etiqueta repetida, fora das faixas geradas ou fora de sequência; tora em dois romaneios; carga fora da esplanada central no período restritivo; espécie acima do autorizado ou sem autorização. Os critérios de volume vêm das auditorias do Ibama e são alertas, não limites legais.

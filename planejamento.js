@@ -408,8 +408,8 @@ async function plEnviarCampo() {
   S.mapa = pacote; await DB.salvarConfig('mapa', pacote); MAPA.vista = null;
   S.projeto.zonaUtm = pacote.zona; if (!S.projeto.imovel) S.projeto.imovel = pacote.nome;
   S.projeto.faixas = numerarFaixas(pacote, {}); await salvarProjeto();
-  baixar(plNomeArq('Mapa') + '.json', JSON.stringify(pacote), 'application/json');
-  avisar(`Mapa de campo pronto: ${S.projeto.faixas.length} faixas. O arquivo .json também foi salvo para levar aos celulares.`);
+  baixar(plNomeArq('Mapa') + '.txt', JSON.stringify(pacote), 'text/plain');
+  avisar(`Mapa de campo pronto: ${S.projeto.faixas.length} faixas. O arquivo .txt também foi salvo para levar aos celulares.`);
 }
 
 // ---------- 6) relatório ----------

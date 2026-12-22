@@ -58,6 +58,48 @@ function lerArquivoTexto(input) {
   });
 }
 
+// Pacotes do app (usuários, mapa, backup, exploração): JSON por dentro. Saem com final .txt porque o
+// seletor de arquivos do Android não lista .json entre os documentos; os .json antigos continuam valendo.
+function lerPacote(texto) {
+  let d = null; try { d = JSON.parse(String(texto).replace(/^\uFEFF/, '')); } catch (e) { /* avisa abaixo */ }
+  if (!d || typeof d !== 'object') throw new Error('Este arquivo não é do Florest ou chegou incompleto. Peça para enviar de novo.');
+  return d;
+}
+
+// ---------- "Abrir com" e "Compartilhar" do Android (arquivo tocado no WhatsApp, e-mail...) ----------
+function ligarArquivoRecebido() {
+  const P = NATIVO && window.Capacitor.Plugins.ArquivoRecebido; if (!P) return;
+  const buscar = async () => {
+    try {
+      const { uri } = await P.pegar(); if (!uri) return;
+      const texto = await (await fetch(window.Capacitor.convertFileSrc(uri))).text();
+      window.Capacitor.Plugins.Filesystem.deleteFile({ path: uri }).catch(() => {});
+      await receberPacote(lerPacote(texto));
+    } catch (e) { avisar(e?.message || 'Não foi possível abrir o arquivo.', 'erro'); }
+  };
+  P.addListener('arquivo', buscar); buscar();
+}
+
+async function receberPacote(d) {
+  if (!S.usuario) {
+    if (!(await AUTH.usuarios()).length && (d.usuarios || d.tipo === 'florest-abertura')) return importarPrimeiroAcesso(d);
+    S.pacoteEspera = d; return avisar('Arquivo recebido. Entre com seu login para importar.');
+  }
+  const explo = S.usuario.papel === 'admin' || !!S.usuario.funcao;
+  const [oque, importar] = {
+    'pacote-mapa': [`o mapa "${d.nome}"? Ele troca o mapa e as faixas deste aparelho.`, () => aplicarPacoteMapa(d)],
+    'inventario100-usuarios': ['os usuários?', () => importarBackupDados(d)],
+    'inventario100-backup': [`o backup de ${d.equipe || 'outro aparelho'} (${(d.arvores || []).length} árvores)?`, () => importarBackupDados(d, aparelhoVazio() || confirm('Usar também a configuração do projeto do backup (faixas, espécies, UPAs)? Ela troca a deste aparelho.'))],
+    'florest-exploracao': [`os registros de exploração de ${d.nome || d.de || 'outro aparelho'}?`, () => exReceberPacote(d)],
+    'florest-abertura': ['o pacote de abertura? Ele SUBSTITUI o projeto e as árvores deste aparelho.', () => exReceberPacote(d)],
+  }[d.tipo] || [];
+  if (!importar) throw new Error('Este arquivo não é do Florest.');
+  if (/^florest-/.test(d.tipo) && !explo) throw new Error('Este arquivo é da equipe da exploração.');
+  if (!confirm('Importar ' + oque)) return;
+  const msg = await importar();
+  if (msg) { avisar(msg); mostrarAba(document.querySelector('nav button.ativo')?.dataset.aba || 'mapa'); }
+}
+
 function lerTabela(texto) {
   const linhas = texto.replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim());
   if (!linhas.length) return [];
@@ -462,7 +504,7 @@ function telaProjeto() {
     <button id="p-novaupa">+ UPA</button>
     <p class="dica">UPA única ou UPA 1: FF 0,7. Da UPA 2 em diante: FF da cubagem (aba Cubagem).</p>
     <h3>Mapa do projeto</h3>
-    <p class="dica">${S.mapa ? `Carregado: ${esc(S.mapa.nome)}` : 'Nenhum mapa carregado.'} O pacote (.json) traz imagem, limites do imóvel, UPA, UT e faixas.</p>
+    <p class="dica">${S.mapa ? `Carregado: ${esc(S.mapa.nome)}` : 'Nenhum mapa carregado.'} O pacote (.txt ou .json) traz imagem, limites do imóvel, UPA, UT e faixas.</p>
     <input type="file" id="p-mapa">
     ${S.mapa ? `<div class="rotulo">Numerar as faixas do mapa</div>
     <label class="confirma"><input type="checkbox" id="p-ordinv"> Começar a numeração pelo outro lado</label>
@@ -588,11 +630,15 @@ function exportarResumoUt() {
 
 async function exportarBackup() {
   const dados = { tipo: 'inventario100-backup', versao: 1, data: new Date().toISOString(), equipe: S.sessao.equipe, projeto: S.projeto, arvores: S.arvores, cubagens: S.cubagens, referencias: S.referencias, trilhas: S.trilhas, fotos: S.fotosMapa, parcelas: S.parcelas, amostras: S.amostras, ...(await exDadosBackup()), usuarios: await AUTH.usuarios(), exportadoPor: S.usuario?.login };
-  baixar(nomeArq('Backup_' + (S.sessao.equipe || 'aparelho').replace(/[^\w-]+/g, '_')) + '.json', JSON.stringify(dados), 'application/json');
+  baixar(nomeArq('Backup_' + (S.sessao.equipe || 'aparelho').replace(/[^\w-]+/g, '_')) + '.txt', JSON.stringify(dados), 'text/plain');
 }
 
 async function importarBackup(input, substituirProjeto) {
-  const d = JSON.parse(await lerArquivoTexto(input));
+  return importarBackupDados(lerPacote(await lerArquivoTexto(input)), substituirProjeto);
+}
+// Sem projeto nem árvores: a configuração do backup pode entrar sem perguntar, porque não troca nada.
+const aparelhoVazio = () => !S.arvores.length && !S.projeto.imovel && !(S.projeto.faixas || []).length;
+async function importarBackupDados(d, substituirProjeto) {
   if (d.tipo === 'inventario100-usuarios') return `${await AUTH.mesclar(d.usuarios)} usuários importados/atualizados.`;
   if (d.tipo !== 'inventario100-backup') throw new Error('Arquivo não é um backup do app.');
   if (d.usuarios) await AUTH.mesclar(d.usuarios);
@@ -665,7 +711,8 @@ async function iniciar() {
   if ('serviceWorker' in navigator && location.protocol !== 'file:' && !NATIVO && !DESKTOP) navigator.serviceWorker.register('sw.js');
   ligarInstalacao();
   const sessao = await AUTH.atual();
-  if (sessao) aposLogin(sessao); else telaLogin();
+  if (sessao) await aposLogin(sessao); else await telaLogin();
+  ligarArquivoRecebido();
 }
 
 async function aposLogin(sessao) {
@@ -674,6 +721,8 @@ async function aposLogin(sessao) {
   await exCarregar(); exAvisoRede();
   // na exploração, quem tem função de exploração abre direto na aba dela
   mostrarAba(sessao.funcao ? 'exploracao' : S.mapa ? 'mapa' : 'coleta');
+  const espera = S.pacoteEspera; S.pacoteEspera = null;
+  if (espera) await receberPacote(espera).catch(e => avisar(e.message, 'erro'));
 }
 
 if (typeof window !== 'undefined') window.addEventListener('DOMContentLoaded', iniciar);
