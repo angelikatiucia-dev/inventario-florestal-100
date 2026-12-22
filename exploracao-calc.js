@@ -318,6 +318,8 @@ const EXP = (() => {
   const SIS_CAB = ['Código', 'Essência', 'UT', 'Faixa', 'Longitude', 'Latitude', 'Esplanada', 'Volume (M3)', 'Situação'];
   const volBr = v => (+v || 0).toFixed(4).replace('.', ',');
   const codSis = (p, plaq, letra = '') => `${p.codigoSisflora ? p.codigoSisflora + '.' : ''}${plaq}${letra}`;
+  // código da tora no SISFLORA; torasAtivas = toras não anuladas (árvore que deu uma tora só fica sem letra)
+  const codToraSis = (p, t, torasAtivas) => codSis(p, t.plaqueta, torasAtivas.filter(x => x.arvoreId === t.arvoreId).length > 1 ? t.secao : '');
   const essencia = e => e ? `${e.cientifico || ''} - ${e.nome || ''}` : '';
   // nomeEsplanada(t) -> texto; carregadas: Set de ids de toras em romaneio
   function linhasSisflora(arvores, sit, toras, carregadas, p, especieDe, nomeEsplanada) {
@@ -375,7 +377,7 @@ const EXP = (() => {
     return { resumo, itens: R.sort((a, b) => ordem[a.nivel] - ordem[b.nivel] || a.regra.localeCompare(b.regra)) };
   }
 
-  return { comissao, ATIV_COMISSAO, SIS_ABA, SIS_CAB, linhasSisflora, lerSisflora, conciliar, PARAMETROS, FUNCOES, volumeTora, volumesTora, letra, codigoTora, situacoes, ETAPAS, noRestritivo, ehCentral, patio, lerEtiqueta, textoQr, etiquetaGerada, proximaEtiqueta,
+  return { comissao, ATIV_COMISSAO, SIS_ABA, SIS_CAB, codToraSis, linhasSisflora, lerSisflora, conciliar, PARAMETROS, FUNCOES, volumeTora, volumesTora, letra, codigoTora, situacoes, ETAPAS, noRestritivo, ehCentral, patio, lerEtiqueta, textoQr, etiquetaGerada, proximaEtiqueta,
     autorizadoPorEspecie, balanco, producao, auditar, dentroPoligonos, CAB_TORAS, linhasToras };
 })();
 if (typeof module !== 'undefined') module.exports = EXP;

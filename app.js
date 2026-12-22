@@ -43,6 +43,18 @@ async function compartilharNativo(nome, blob) {
   await Share.share({ title: nome, dialogTitle: 'Salvar ou enviar ' + nome, url: res.uri });
 }
 
+// Pergunta com campo de texto. O prompt() do navegador não existe no programa de computador (Electron).
+// Devolve o texto, ou null se a pessoa cancelar.
+function perguntar(pergunta, valor = '') {
+  return new Promise(ok => {
+    const d = document.createElement('dialog'); d.className = 'perguntar';
+    d.innerHTML = `<form method="dialog"><label>${esc(pergunta)}<input name="r" value="${esc(valor)}" autocomplete="off"></label>
+      <div class="linha2"><button value="sim" class="principal">OK</button><button value="nao" type="button">Cancelar</button></div></form>`;
+    d.querySelector('[value="nao"]').onclick = () => d.close('nao');
+    d.onclose = () => { const r = d.returnValue === 'sim' ? d.querySelector('input').value.trim() : null; d.remove(); ok(r); };
+    document.body.appendChild(d); d.showModal(); d.querySelector('input').select();
+  });
+}
 function baixar(nome, conteudo, tipo = 'text/csv;charset=utf-8') {
   const blob = new Blob([conteudo], { type: tipo });
   if (NATIVO) { compartilharNativo(nome, blob).catch(e => { if (!/cancel/i.test(e?.message || '')) avisar('Não foi possível salvar: ' + (e?.message || e), 'erro'); }); return; }
@@ -89,7 +101,7 @@ async function receberPacote(d) {
   const [oque, importar] = {
     'pacote-mapa': [`o mapa "${d.nome}"? Ele troca o mapa e as faixas deste aparelho.`, () => aplicarPacoteMapa(d)],
     'inventario100-usuarios': ['os usuários?', () => importarBackupDados(d)],
-    'inventario100-backup': [`o backup de ${d.equipe || 'outro aparelho'} (${(d.arvores || []).length} árvores)?`, () => importarBackupDados(d, aparelhoVazio() || confirm('Usar também a configuração do projeto do backup (faixas, espécies, UPAs)? Ela troca a deste aparelho.'))],
+    'inventario100-backup': [`o backup de ${d.equipe || 'outro aparelho'} (${resumoColeta(d)})?`, () => importarBackupDados(d, aparelhoVazio() || confirm('Usar também a configuração do projeto do backup (faixas, espécies, UPAs)? Ela troca a deste aparelho.'))],
     'florest-exploracao': [`os registros de exploração de ${d.nome || d.de || 'outro aparelho'}?`, () => exReceberPacote(d)],
     'florest-abertura': ['o pacote de abertura? Ele SUBSTITUI o projeto e as árvores deste aparelho.', () => exReceberPacote(d)],
   }[d.tipo] || [];
@@ -659,8 +671,21 @@ async function importarBackupDados(d, substituirProjeto) {
   await aplicarVinculos();
   await exImportarBackup(d);
   const dups = plaquetasDuplicadas();
-  return `${novas} árvores novas importadas de ${d.equipe || 'outro aparelho'}.` + (dups.length ? ` Atenção: plaquetas repetidas ${dups.join(', ')}.` : '');
+  return `Backup de ${d.equipe || 'outro aparelho'} importado: ${resumoColeta(d)}. Árvores novas do inventário: ${novas}.` + (dups.length ? ` Atenção: plaquetas repetidas ${dups.join(', ')}.` : '');
 }
+
+// "12 árvores do inventário, 13 árvores de parcelas em 1 parcela..." (aparelho ou arquivo de backup)
+function resumoColeta(d) {
+  const n = (l, um, varios) => { const q = (l || []).length; return q ? `${q} ${q === 1 ? um : varios}` : ''; };
+  return [n(d.arvores, 'árvore do inventário', 'árvores do inventário'), n(d.amostras, 'árvore de parcela', 'árvores de parcelas'), n(d.parcelas, 'parcela', 'parcelas'),
+    n(d.cubagens, 'cubagem', 'cubagens'), n(d.trilhas, 'trilha', 'trilhas')].filter(Boolean).join(', ') || 'nenhum dado coletado';
+}
+
+// Botão de exportação: nunca fica sem resposta. Avisa quando não há árvore do inventário 100% e quando dá erro.
+const exportarCom = (fn, soInventario) => async () => {
+  if (soInventario && !S.arvores.length) return avisar('Este aparelho não tem árvores do inventário 100%.' + (S.amostras.length ? ' As árvores das parcelas saem no backup e nas planilhas de parcelas.' : ''), 'erro');
+  try { await fn(); } catch (e) { console.error(e); avisar('Não foi possível gerar o arquivo: ' + (e?.message || e), 'erro'); }
+};
 
 function telaExportar() {
   const dups = plaquetasDuplicadas();
@@ -669,6 +694,9 @@ function telaExportar() {
     ${pend ? `<div class="erro">${pend} árvores com espécie a confirmar (aba Identificar).</div>` : ''}
     ${avisoVincular(S.arvores) ? `<div class="erro">${avisoVincular(S.arvores)}</div>` : ''}
     ${dups.length ? `<div class="erro">Plaquetas repetidas (${dups.join(', ')}). Corrija antes de enviar à SEMA.</div>` : ''}
+    <h3>Mandar a coleta para o escritório</h3>
+    <p class="dica">Neste aparelho: ${resumoColeta(S)}. O backup leva toda a coleta. Faça no fim de cada dia e mande por WhatsApp ou e-mail. Os dados continuam no celular.</p>
+    <button class="principal" id="x-backup">Exportar backup deste aparelho</button>
     <h3>Arquivos do projeto</h3>
     <button class="grande" id="x-inv">ArquivoInventario.csv (SEMA)</button>
     <button class="grande" id="x-ficha">Ficha de Campo (.csv para Excel)</button>
@@ -683,16 +711,16 @@ function telaExportar() {
     <button class="grande" id="x-parcxy">Árvores das parcelas com X, Y e coordenada (.xlsx)</button>
     ${S.parcelas.some(p => REMED.ultimaMedicao(p) > 1) ? '<button class="grande" id="x-remed">Remedição das parcelas: crescimento, mortas e ingressos (.xlsx)</button>' : ''}
     ${S.projeto.tipoProjeto === 'PEF' ? '<button class="grande" id="x-estat">Relatório estatístico do inventário amostral (.xlsx)</button>' : ''}
-    <h3>Juntar dados das equipes</h3>
-    <p class="dica">No fim do dia, cada celular exporta o backup e manda para o escritório (WhatsApp, e-mail ou cabo). No escritório, importe os backups de todas as equipes aqui.</p>
-    <button class="grande" id="x-backup">Exportar backup deste aparelho</button>
+    <h3>Juntar dados das equipes (escritório)</h3>
+    <p class="dica">Importe aqui o backup que cada celular mandou.</p>
     <input type="file" id="x-importar">
     <label class="confirma"><input type="checkbox" id="x-subst"> Usar também a configuração do projeto do backup (faixas, espécies, UPAs)</label>
     ${S.usuario?.papel === 'admin' ? `<h3>Limpar aparelho</h3>
     <button class="perigo" id="x-limpar">Apagar todas as árvores deste aparelho</button>` : ''}`;
-  $('#x-inv').onclick = exportarArquivoInventario; $('#x-ficha').onclick = exportarFicha; $('#x-kml').onclick = exportarKml;
-  $('#x-resumo').onclick = exportarResumoUt; $('#x-cub').onclick = exportarCubagem; $('#x-kmz').onclick = exportarKmz; $('#x-backup').onclick = exportarBackup;
-  $('#x-parc').onclick = () => exportarParcelasSimlam(); $('#x-parcxy').onclick = exportarAmostrasXY; if ($('#x-remed')) $('#x-remed').onclick = exportarRemedicao; $('#x-shape').onclick = exportarShapeSema; $('#x-diag').onclick = exportarDiagnostico; $('#x-prim').onclick = exportarPrimitiva; if ($('#x-estat')) $('#x-estat').onclick = exportarEstatistica;
+  // as funções com o parâmetro soGerar não podem receber o evento do clique: ele valeria como "só gerar" e nada seria salvo
+  for (const [id, fn, soInventario] of [['x-backup', exportarBackup], ['x-inv', exportarArquivoInventario, true], ['x-ficha', exportarFicha, true], ['x-kml', exportarKml, true], ['x-resumo', exportarResumoUt, true],
+    ['x-cub', exportarCubagem], ['x-kmz', exportarKmz], ['x-shape', exportarShapeSema, true], ['x-diag', () => exportarDiagnostico(), true], ['x-prim', () => exportarPrimitiva(), true],
+    ['x-parc', () => exportarParcelasSimlam()], ['x-parcxy', exportarAmostrasXY], ['x-remed', exportarRemedicao], ['x-estat', exportarEstatistica]]) if ($('#' + id)) $('#' + id).onclick = exportarCom(fn, soInventario);
   $('#x-importar').onchange = async e => { try { avisar(await importarBackup(e.target, $('#x-subst').checked)); telaExportar(); } catch (err) { avisar(err.message, 'erro'); } };
   if ($('#x-limpar')) $('#x-limpar').onclick = async ev => {
     if (!S.confirmaLimpar) { S.confirmaLimpar = true; ev.target.textContent = 'Toque de novo para confirmar (faça o backup antes!)'; return; }

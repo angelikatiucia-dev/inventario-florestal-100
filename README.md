@@ -177,3 +177,17 @@ O fator de forma (0,7) e o volume que vale no romaneio, no SISFLORA, na NF e na 
 - A aba Repique passou a se chamar **🪵 Lançamento das toras** e mostra a lista de todas as toras lançadas (etiqueta, árvore-mãe, seção, D1 a D4, comprimentos, volume florestal e comercial).
 - No escritório, a administradora pode lançar as toras de qualquer árvore de corte, mesmo sem o abate marcado no campo; o app registra o abate e o arraste junto (sem operador, fora da comissão).
 - Os instaladores saem mesmo quando o GitHub fica sem máquina Mac; o .dmg entra na mesma versão depois.
+
+## 1.0.20
+
+- **Romaneio, aba do SISFLORA:** árvore que deu uma tora só (código sem letra) agora entra na planilha da carga.
+- **Romaneio impresso:** a coluna m³ mostra o volume que vale no romaneio (antes saía o florestal) e a coluna Esplanada mostra o nome da esplanada.
+- **Anular romaneio** (só administradora): devolve as toras para a esplanada e guarda quem anulou e o motivo. Não cancela NF nem GF nos sites oficiais.
+- **Programa de computador:** desfazer registro, anular toras e trocar senha usam uma janela própria, porque o programa não abre a caixa de texto do navegador.
+
+## 1.0.21
+
+- **Exportar:** "Planilha primitiva" e "Diagnóstico" não faziam nada ao tocar (o mesmo acontecia com "Parcelas permanentes" até a 1.0.17). Agora todo botão gera o arquivo ou diz por que não gerou.
+- **Exportar:** o backup passou para o topo da aba, com a contagem do que há no aparelho (árvores, parcelas, trilhas).
+- **Aviso "Enviar agora":** só aparece para quem tem função na exploração. Antes, as trilhas da equipe do inventário abriam o envio da exploração, que não leva as árvores nem as parcelas.
+- **Importar backup:** a mensagem mostra também as árvores de parcelas recebidas.
