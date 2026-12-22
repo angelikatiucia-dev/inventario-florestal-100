@@ -651,8 +651,8 @@ async function importarBackupDados(d, substituirProjeto) {
   S.trilhas = await DB.listar('trilhas');
   for (const f of d.fotos || []) await DB.salvar('fotos', f);
   S.fotosMapa = await DB.listar('fotos');
-  for (const p of d.parcelas || []) await DB.salvar('parcelas', p);
-  for (const a of d.amostras || []) await DB.salvar('amostras', CAMPO.mesclar(S.amostras.find(x => x.id === a.id), a));
+  for (const p of d.parcelas || []) await DB.salvar('parcelas', REMED.mesclarParcela(S.parcelas.find(x => x.id === p.id), p));
+  for (const a of d.amostras || []) await DB.salvar('amostras', REMED.mesclarAmostra(S.amostras.find(x => x.id === a.id), a));
   S.parcelas = await DB.listar('parcelas'); S.amostras = await DB.listar('amostras');
   S.referencias = await DB.listar('referencias');
   S.arvores = await DB.listar('arvores'); S.cubagens = await DB.listar('cubagens');
@@ -681,6 +681,7 @@ function telaExportar() {
     <button class="grande" id="x-prim">Planilha primitiva (.xlsx)</button>
     <button class="grande" id="x-parc">${S.projeto.tipoProjeto === 'PMFS' ? 'Parcelas permanentes' : 'Parcelas amostrais'} — planilha SIMLAM (.xlsx)</button>
     <button class="grande" id="x-parcxy">Árvores das parcelas com X, Y e coordenada (.xlsx)</button>
+    ${S.parcelas.some(p => REMED.ultimaMedicao(p) > 1) ? '<button class="grande" id="x-remed">Remedição das parcelas: crescimento, mortas e ingressos (.xlsx)</button>' : ''}
     ${S.projeto.tipoProjeto === 'PEF' ? '<button class="grande" id="x-estat">Relatório estatístico do inventário amostral (.xlsx)</button>' : ''}
     <h3>Juntar dados das equipes</h3>
     <p class="dica">No fim do dia, cada celular exporta o backup e manda para o escritório (WhatsApp, e-mail ou cabo). No escritório, importe os backups de todas as equipes aqui.</p>
@@ -691,7 +692,7 @@ function telaExportar() {
     <button class="perigo" id="x-limpar">Apagar todas as árvores deste aparelho</button>` : ''}`;
   $('#x-inv').onclick = exportarArquivoInventario; $('#x-ficha').onclick = exportarFicha; $('#x-kml').onclick = exportarKml;
   $('#x-resumo').onclick = exportarResumoUt; $('#x-cub').onclick = exportarCubagem; $('#x-kmz').onclick = exportarKmz; $('#x-backup').onclick = exportarBackup;
-  $('#x-parc').onclick = () => exportarParcelasSimlam(); $('#x-parcxy').onclick = exportarAmostrasXY; $('#x-shape').onclick = exportarShapeSema; $('#x-diag').onclick = exportarDiagnostico; $('#x-prim').onclick = exportarPrimitiva; if ($('#x-estat')) $('#x-estat').onclick = exportarEstatistica;
+  $('#x-parc').onclick = () => exportarParcelasSimlam(); $('#x-parcxy').onclick = exportarAmostrasXY; if ($('#x-remed')) $('#x-remed').onclick = exportarRemedicao; $('#x-shape').onclick = exportarShapeSema; $('#x-diag').onclick = exportarDiagnostico; $('#x-prim').onclick = exportarPrimitiva; if ($('#x-estat')) $('#x-estat').onclick = exportarEstatistica;
   $('#x-importar').onchange = async e => { try { avisar(await importarBackup(e.target, $('#x-subst').checked)); telaExportar(); } catch (err) { avisar(err.message, 'erro'); } };
   if ($('#x-limpar')) $('#x-limpar').onclick = async ev => {
     if (!S.confirmaLimpar) { S.confirmaLimpar = true; ev.target.textContent = 'Toque de novo para confirmar (faça o backup antes!)'; return; }

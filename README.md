@@ -48,6 +48,8 @@ Na aba **Projeto** escolha **PMFS** ou **PEF** e informe a área (AMF no PMFS, �
 - 10 × 250 m (ou 50 × 50 m), área mínima de 0,25 ha. Inclusão a partir de DAP ≥ 10 cm (CAP 31,4), configurável.
 - Cada árvore da parcela tem X (ao longo da linha início → fim), Y (para o lado, como nas faixas) e a coordenada do GPS, e aparece no mapa ao ser salva. Editar uma árvore não troca a coordenada gravada.
 - GPS de início e fim da parcela. Cada árvore tem número próprio na parcela e, se tiver, a plaqueta do IF 100%.
+- **Remedição (2ª, 3ª medição...):** carregue a ficha da medição anterior (.xlsx ou .csv: a do SIMLAM ou outra com parcela, placa, espécie, CAP e altura) em "Ficha da medição anterior". O app cria as parcelas e as árvores e abre a medição seguinte. A equipe lança só CAP e altura novos, marca as mortas, cortadas ou não encontradas e inclui as árvores novas em "+ Árvore nova (ingresso)". O app mostra a medida anterior e pede conferência quando o CAP diminui ou cresce demais.
+- Exportar traz "Remedição das parcelas": crescimento por árvore, mortalidade e ingressos por parcela.
 - Medições: 1ª antes da exploração, 2ª logo após, 3ª três anos depois e depois a cada 5 anos. "+ Nova medição" copia as árvores vivas para remedir.
 
 **PEF: inventário amostral para lenha (TR 03, item 2.6, e TR 12, item 3.2)**

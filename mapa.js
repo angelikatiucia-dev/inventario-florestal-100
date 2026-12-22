@@ -185,7 +185,7 @@ function exportarKmz() {
     <LineString><tessellate>1</tessellate><coordinates>${t.pontos.map(p => `${p[1]},${p[0]},0`).join(' ')}</coordinates></LineString></Placemark>`).join('\n');
   const arvores = [...S.arvores].sort((a, b) => a.plaqueta - b.plaqueta).map(a => { const r = calcular(a); if (!r.geo) return '';
     return `<Placemark><name>${a.plaqueta}</name><styleUrl>#c${categoria(a.categoria)?.tipo}</styleUrl><description>${esc(a.pendenteId ? 'A confirmar' : especie(a.codEsp)?.nome)} | ${a.categoria} | CAP ${a.cap} | H ${a.altura}</description><Point><coordinates>${r.geo.lon.toFixed(7)},${r.geo.lat.toFixed(7)},0</coordinates></Point></Placemark>`; }).join('\n');
-  const amostras = amostrasNoMapa().map(({ a, p, pos }) => `<Placemark><name>P${esc(p.numero)}-${esc(a.plaqueta)}</name><styleUrl>#amostra</styleUrl><description>${esc(especie(a.codEsp)?.nome || 'não identificada')} | CAP ${a.cap} | H ${a.altura}${a.x != null && a.y != null ? ` | X ${a.x} Y ${a.y}` : ''}</description><Point><coordinates>${pos.geo.lon.toFixed(7)},${pos.geo.lat.toFixed(7)},0</coordinates></Point></Placemark>`).join('\n');
+  const amostras = amostrasNoMapa().map(({ a, p, pos }) => `<Placemark><name>P${esc(p.numero)}-${esc(a.plaqueta)}</name><styleUrl>#amostra</styleUrl><description>${esc(nomeAmostra(a))} | ${a.cap != null ? `CAP ${a.cap} | H ${a.altura}` : a.sf === 9 ? 'morta' : SAIDAS[a.saida] || 'falta medir'}${a.x != null && a.y != null ? ` | X ${a.x} Y ${a.y}` : ''}</description><Point><coordinates>${pos.geo.lon.toFixed(7)},${pos.geo.lat.toFixed(7)},0</coordinates></Point></Placemark>`).join('\n');
   const faixas = P.faixas.map(f => { const az = f.azimute * Math.PI / 180, fim = [f.e0 + f.comprimento * Math.sin(az), f.n0 + f.comprimento * Math.cos(az)];
     return `<Placemark><name>Faixa ${f.faixa}</name><styleUrl>#faixa</styleUrl><LineString><coordinates>${geo([f.e0, f.n0])} ${geo(fim)}</coordinates></LineString></Placemark>`; }).join('\n');
   const fotos = S.fotosMapa.map((f, i) => `<Placemark><name>${esc(f.tipo)}</name><styleUrl>#foto</styleUrl><description><![CDATA[<img src="fotos/foto_${i + 1}.jpg" width="480"><br>${esc(f.obs || '')}<br>${new Date(f.data).toLocaleString('pt-BR')} · ${esc(f.equipe || '')}${f.faixa ? ` · UT ${f.ut} faixa ${f.faixa} X ${f.x} Y ${f.y}` : ''}]]></description><Point><coordinates>${f.lon.toFixed(7)},${f.lat.toFixed(7)},0</coordinates></Point></Placemark>`).join('\n');
@@ -271,7 +271,7 @@ function desenhar() {
   MAPA.pontosAm = [];
   if (!S.camadasOcultas?.amostras) for (const { a, pos } of amostrasNoMapa()) {
     const [x, y] = pt(pos.E, pos.N), t = v.mpp < 2 ? 5 : 3; MAPA.pontosAm.push([x, y, a.id]);
-    g.fillStyle = a.sf === 9 ? '#8e8e93' : '#00c7be'; g.fillRect(x - t, y - t, 2 * t, 2 * t); g.strokeStyle = '#fff'; g.lineWidth = 1; g.strokeRect(x - t, y - t, 2 * t, 2 * t);
+    g.fillStyle = REMED.saiu(a) || a.saida ? '#8e8e93' : REMED.pendente(a) ? '#ff9500' : '#00c7be'; g.fillRect(x - t, y - t, 2 * t, 2 * t); g.strokeStyle = '#fff'; g.lineWidth = 1; g.strokeRect(x - t, y - t, 2 * t, 2 * t);
     if (S.mapaSelAm === a.id) { g.strokeStyle = '#00e5ff'; g.lineWidth = 3; g.strokeRect(x - 10, y - 10, 20, 20); }
     if (v.mpp < 0.3) { g.fillStyle = '#fff'; g.font = '11px system-ui'; g.fillText(a.plaqueta, x + 8, y + 4); }
   }
@@ -339,7 +339,7 @@ function telaMapa() {
       <button id="m-norte" title="Voltar o norte para cima"><i><b>N</b>▲</i></button>
       <button id="m-centro" title="Voltar para a minha posição, com o norte para cima">⌖ Centralizar</button></div>
     <div id="m-info" class="calc"></div>
-    <p class="dica">${S.arvores.length} árvores do inventário (círculo) · ${amostrasNoMapa().length} árvores das parcelas (quadrado). Toque numa árvore para ver os dados.</p>
+    <p class="dica">${S.arvores.length} árvores do inventário (círculo) · ${amostrasNoMapa().length} árvores das parcelas (quadrado; laranja = falta remedir). Toque numa árvore para ver os dados.</p>
     ${S.eventos?.length || S.toras?.length ? `<div class="legenda-explo">${[['inventariada', 'para abater'], ['abatida', 'abatida'], ['arrastada', 'na esplanada'], ['repicada', 'repicada'], ['nao_abatida', 'não abatida']].map(([k, t]) => `<span><i style="background:${CORES_ETAPA[k]}"></i>${t}</span>`).join('')}</div>` : ''}
     <div id="m-arv"></div>
     <div class="linha2 mapa-acoes">
@@ -390,8 +390,8 @@ function telaMapa() {
 function mostrarAmostraNoMapa(id) {
   const el = $('#m-arv'), a = S.amostras.find(x => x.id === id), p = a && S.parcelas.find(x => x.id === a.parcelaId); if (!el || !p) return;
   const q = posicaoAmostra(a, p);
-  el.innerHTML = `<div class="calc"><b>Parcela ${esc(p.numero)} · árvore ${esc(a.plaqueta)}</b> ${esc(especie(a.codEsp)?.nome || 'não identificada')}<br>CAP ${br(a.cap)} · H ${br(a.altura)}${a.x != null && a.y != null ? ` · X ${br(a.x)} · Y ${br(a.y)}` : ''}<br>
-    <small>Posição por ${q.origem}: ${q.geo.lat.toFixed(6)}, ${q.geo.lon.toFixed(6)}</small> <button class="link" id="m-amed">editar</button></div>`;
+  el.innerHTML = `<div class="calc"><b>Parcela ${esc(p.numero)} · árvore ${esc(a.plaqueta)}</b> ${esc(nomeAmostra(a))}<br>${a.sf === 9 ? 'Morta' : a.saida ? SAIDAS[a.saida] : REMED.pendente(a) ? `Falta medir${(q0 => q0 ? ` · antes CAP ${br(q0.cap)} · H ${br(q0.altura)}` : '')(anteriorDe(a))}` : `CAP ${br(a.cap)} · H ${br(a.altura)}`}${a.x != null && a.y != null ? ` · X ${br(a.x)} · Y ${br(a.y)}` : ''}<br>
+    <small>Posição por ${q.origem}: ${q.geo.lat.toFixed(6)}, ${q.geo.lon.toFixed(6)}</small> <button class="link" id="m-amed">${REMED.pendente(a) ? 'medir' : 'editar'}</button></div>`;
   $('#m-amed').onclick = () => { S.parcelaAtual = p.id; S.amostraEditando = a; mostrarAba('parcelas'); scrollTo(0, 0); };
 }
 function verParcelaNoMapa(p) {
