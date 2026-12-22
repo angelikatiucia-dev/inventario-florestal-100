@@ -21,7 +21,7 @@ Versão 1 (19/12/2026). Segue a especificação aprovada da ficha de campo.
 - Para instalar no Android com GPS, o app precisa estar publicado num endereço https.
 
 ## Mapa do projeto
-O pacote de mapa (.json) é gerado no escritório com `ferramentas/gerar_pacote_mapa.py`, a partir da imagem GeoTIFF e dos shapefiles (os mesmos do Avenza). Os pacotes ficam só na pasta do computador e não vão para o GitHub, porque têm os limites do imóvel. Para levar ao celular, mande o arquivo por WhatsApp ou cabo e carregue na aba Mapa.
+O pacote de mapa (.json ou .txt; para o Android, prefira .txt) é gerado no escritório com `ferramentas/gerar_pacote_mapa.py`, a partir da imagem GeoTIFF e dos shapefiles (os mesmos do Avenza). Os pacotes ficam só na pasta do computador e não vão para o GitHub, porque têm os limites do imóvel. Para levar ao celular, mande o arquivo por WhatsApp ou cabo e carregue na aba Mapa.
 
 ## Instalar no celular e no computador
 Endereço: https://angelikatiucia-dev.github.io/inventario-florestal-100/
@@ -36,7 +36,7 @@ Endereço: https://angelikatiucia-dev.github.io/inventario-florestal-100/
 - A administradora cadastra a equipe na aba **Projeto → Usuários** (papel Campo ou Administrador), troca senhas e desativa usuários.
 - Usuário de **Campo** não vê a aba Projeto nem o botão de apagar dados.
 - Cada árvore, trilha e foto grava quem coletou (`coletor`).
-- Para levar os logins para outro celular: **Exportar usuários (.json)** e importar na tela de primeiro acesso. O backup também leva os usuários.
+- Para levar os logins para outro celular: **Exportar usuários (.txt)** e importar na tela de primeiro acesso. No Android, também dá para tocar no arquivo no WhatsApp e escolher **Florest**. O backup também leva os usuários.
 - As senhas ficam só no aparelho, protegidas (PBKDF2), nunca em texto. Esqueceu a senha: outra pessoa administradora troca. Tenha sempre 2 administradores.
 
 ## Tipo de projeto e parcelas (aba Parcelas)

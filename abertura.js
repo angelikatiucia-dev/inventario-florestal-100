@@ -69,7 +69,7 @@ function abHtml() {
         ${cam.some(c => c.papel === 'inventario') ? `<label class="confirma"><input type="checkbox" id="ab-subst" ${S.arvores.length && !S.arvores.some(a => a.aprovado) ? 'checked' : ''}> Substituir as árvores deste aparelho pelo inventário aprovado (árvores com registro de exploração são mantidas)</label>` : ''}
         <button class="principal" id="ab-aplicar">Aplicar os arquivos aprovados</button>` : ''}
     </details>
-    ${S.usuario?.papel === 'admin' ? `<button class="grande" id="ab-pacote">Pacote de abertura para os celulares da equipe (.json)</button>
+    ${S.usuario?.papel === 'admin' ? `<button class="grande" id="ab-pacote">Pacote de abertura para os celulares da equipe (.txt)</button>
     <p class="dica">Leva a configuração, o mapa com a infraestrutura, o inventário aprovado e os logins. No celular: no primeiro acesso, importe o pacote na tela de login; ou em Exploração → Enviar → Receber.</p>` : ''}`;
 }
 function abLigar(recarregar) {
@@ -162,7 +162,7 @@ async function abExportarPacote() {
   const arvores = S.arvores.map(({ fotos, caracteres, ...a }) => a);   // sem fotos, para o arquivo ficar leve
   await cadCarregar();
   const pac = { tipo: 'florest-abertura', versao: 1, data: new Date().toISOString(), por: S.usuario?.login, projeto: S.projeto, mapa: S.mapa, arvores, clientes: S.clientes, veiculos: S.veiculos, usuarios: await AUTH.usuarios() };
-  baixar(nomeArq('Abertura_Exploracao') + '.json', JSON.stringify(pac), 'application/json');
+  baixar(nomeArq('Abertura_Exploracao') + '.txt', JSON.stringify(pac), 'text/plain');
 }
 // aplica o pacote de abertura no celular (mantém os registros de exploração já feitos)
 async function abAplicarPacote(d) {
