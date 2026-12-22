@@ -162,7 +162,7 @@ function telaParcelaDetalhe(p) {
     <h3>${ed ? `Editando árvore ${ed.plaqueta}` : 'Árvore da parcela'}</h3>
     <div class="linha2"><label>Nº na parcela<input id="pa-plaq" type="number" inputmode="numeric" value="${ed ? ed.plaqueta : prox}"></label>
     ${pmfs ? `<label>Plaqueta do IF 100% (se tiver)<input id="pa-plaqif" type="number" inputmode="numeric" value="${ed?.plaquetaIf ?? ''}"></label>` : `<label>Subparcela<input id="pa-sub" type="number" inputmode="numeric" value="${ed?.sub ?? ''}"></label>`}</div>
-    <label>Espécie<input id="pa-esp" autocomplete="off" placeholder="nome ou código SEMA (em branco = não identificada)" value="${ed && especie(ed.codEsp) ? esc(rotuloEsp(especie(ed.codEsp))) : ''}"></label>
+    <label>Espécie<input id="pa-esp" autocomplete="off" placeholder="código da equipe, nome ou código SEMA (em branco = não identificada)" value="${esc(textoEspecie(ed))}"></label>
     <div class="linha2"><label>CAP (cm)<input id="pa-cap" type="number" inputmode="decimal" value="${ed?.cap ?? ''}"></label>
     <label>Altura (m)<input id="pa-alt" type="number" inputmode="decimal" value="${ed?.altura ?? ''}"></label></div>
     ${pmfs ? `<div class="rotulo">Sanidade</div><div class="botoes" id="pa-sf">${[[1, 'Sadia'], [2, 'Doente'], [3, 'Muito doente'], [9, 'Morta']].map(([v, t]) => `<button data-v="${v}" class="${(ed?.sf ?? 1) == v ? 'sel' : ''}">${t}</button>`).join('')}</div>` : ''}
@@ -209,17 +209,18 @@ function telaParcelaDetalhe(p) {
   };
   $('#pa-salvar').onclick = async () => {
     const plaqueta = num($('#pa-plaq').value), cap = num($('#pa-cap').value), altura = num($('#pa-alt').value);
-    const codEsp = ($('#pa-esp').value.split(' - ')[0] || '').trim();
+    const esp = lerEspecie($('#pa-esp').value, ed || {}), codEsp = esp.codEsp;
+    if ($('#pa-esp').value.trim() && !codEsp) return avisar('Código não encontrado na lista da equipe.', 'erro');
     if (!plaqueta) return avisar('Informe o número da árvore na parcela.', 'erro');
     if (r.arv.some(a => +a.plaqueta === plaqueta && a.id !== ed?.id)) return avisar(`Já existe a árvore ${plaqueta} nesta parcela.`, 'erro');
     if (!cap || !altura) return avisar('Informe CAP e altura.', 'erro');
     if (cap < P.capMinParcela) return avisar(`CAP abaixo do mínimo de inclusão (${br(P.capMinParcela, 1)} cm).`, 'erro');
-    if (codEsp && !especie(codEsp)) return avisar('Espécie não encontrada na tabela da SEMA.', 'erro');
+    if (codEsp && !especie(codEsp)) return avisar('Espécie não encontrada na lista da equipe nem na tabela da SEMA.', 'erro');
     const sfb = document.querySelector('#pa-sf button.sel');
     const a = { ...(ed || { id: uid(), parcelaId: p.id, medicao: med, criadoEm: new Date().toISOString(), coletor: S.usuario?.login }),
-      plaqueta, codEsp, cap, altura, obs: $('#pa-obs').value, sf: sfb ? +sfb.dataset.v : null,
+      plaqueta, ...esp, cap, altura, obs: $('#pa-obs').value, sf: sfb ? +sfb.dataset.v : null,
       plaquetaIf: $('#pa-plaqif') ? num($('#pa-plaqif').value) : null, sub: $('#pa-sub') ? num($('#pa-sub').value) : null, alteradoEm: new Date().toISOString() };
-    if (codEsp && !S.projeto.especies.find(e => String(e.cod) === codEsp)) { S.projeto.especies.push(especie(codEsp)); await salvarProjeto(); }
+    if (codEsp && !CAMPO.numero(codEsp) && !S.projeto.especies.find(e => String(e.cod) === codEsp)) { S.projeto.especies.push(especie(codEsp)); await salvarProjeto(); }
     await DB.salvar('amostras', a);
     const i = S.amostras.findIndex(x => x.id === a.id); if (i >= 0) S.amostras[i] = a; else S.amostras.push(a);
     S.amostraEditando = null; avisar(`Árvore ${plaqueta} da parcela ${p.numero} salva.`); telaParcelas(); $('#pa-cap')?.focus();
@@ -265,6 +266,7 @@ const gmsSimlam = (v, eixo) => { // 56°3'16,178"W
 function exportarParcelasSimlam(soGerar) {
   const P = S.projeto, ps = [...S.parcelas].sort((a, b) => a.numero - b.numero);
   if (!ps.length) return soGerar ? null : avisar('Nenhuma parcela cadastrada.', 'erro');
+  if (!soGerar && avisoVincular(S.amostras)) return avisar(avisoVincular(S.amostras), 'erro');
   const coord = [['Parcelas permanentes', 'X', 'Y', 'X', 'Y'], ...ps.map(p => [p.numero,
     p.ini ? gmsSimlam(p.ini.lon, 'lon') : '', p.ini ? gmsSimlam(p.ini.lat, 'lat') : '', p.fim ? gmsSimlam(p.fim.lon, 'lon') : '', p.fim ? gmsSimlam(p.fim.lat, 'lat') : ''])];
   if (P.tipoProjeto === 'PEF') coord[0][0] = 'Parcelas';

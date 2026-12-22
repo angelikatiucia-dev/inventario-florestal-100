@@ -75,7 +75,7 @@ tr.inativo { opacity: .5; }
 .sugestoes-esp button { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid #eee; border-radius: 0; padding: 11px 10px; font-size: 15px; background: #fff; }
 .sugestoes-esp button:active, .sugestoes-esp button:hover { background: #eef5ea; }
 .sugestoes-esp i { color: #666; font-size: 13px; } .sugestoes-esp .dica { padding: 10px; }
-.selo { background: var(--verde2); color: #fff; font-size: 11px; border-radius: 6px; padding: 1px 6px; }
+.selo { white-space: nowrap; background: var(--verde2); color: #fff; font-size: 11px; border-radius: 6px; padding: 1px 6px; }
 .selo.vermelho { background: var(--erro); } .selo.laranja { background: #d97706; }
 #c-esp-info .selo { display: inline-block; margin: 6px 0 2px; font-size: 13px; padding: 3px 8px; }
 /* Computador: tela larga */
@@ -148,3 +148,12 @@ a.botao { display: flex; align-items: center; justify-content: center; padding: 
 .mn-cena img { width: 100%; aspect-ratio: 1; object-fit: cover; } .mn-cena > span { padding: 6px; }
 tr.total td { background: #eef3ec; }
 nav .ico { font-style: normal; }
+/* Vincular espécies */
+.vinc { background: #fff; border: 1px solid #dde; border-left: 5px solid #d97706; border-radius: 8px; margin: 6px 0; }
+.vinc.ok { border-left-color: var(--verde2); }
+.vinc-topo { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; background: none; text-align: left; font-size: 16px; }
+.vinc-topo b { min-width: 34px; font-size: 18px; } .vinc-topo span { flex: 1; } .vinc-topo small { color: #666; }
+.vinc-corpo { padding: 0 12px 12px; }
+.vinc-cand { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.vinc-cand button { background: var(--verde2); color: #fff; border: 0; }
+.vinc-filtros { margin-top: 12px; }

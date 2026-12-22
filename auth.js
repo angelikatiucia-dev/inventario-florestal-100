@@ -140,6 +140,8 @@ function mostrarUsuarioNoTopo() {
   document.querySelector('nav button[data-aba="planejamento"]').hidden = !(ehAdmin && window.florestDesktop);
   // Pós-inventário: administrador (melhor no computador, mas funciona em qualquer aparelho)
   document.querySelector('nav button[data-aba="posinventario"]').hidden = !ehAdmin;
+  // Vincular espécies: o escritório liga o código da equipe ao nome científico da SEMA
+  document.querySelector('nav button[data-aba="vincular"]').hidden = !ehAdmin;
   // 1ª fase: pode ser protocolada antes do inventário 100%
   document.querySelector('nav button[data-aba="primeirafase"]').hidden = !ehAdmin;
   // Exploração: todos (cada um vê o que a sua função registra)

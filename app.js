@@ -17,6 +17,7 @@ const PROJETO_PADRAO = () => ({
   upas: [{ num: 1, ano: new Date().getFullYear(), areaHa: 0, ff: 0.7 }],
   faixas: [],               // {upa, ut, faixa, e0, n0, azimute, comprimento}
   especies: ESPECIES_PADRAO,
+  listaCampo: CAMPO.listaPadrao(),   // códigos da equipe de campo e o vínculo com a SEMA
   ...PARCELA_PADRAO(),
   ...REGRAS_PADRAO(),
 });
@@ -70,7 +71,9 @@ function daTabelaSema(cod) {
   const t = TABELA_SEMA.find(r => String(r[0]) === String(cod));
   return t ? { cod: t[0], nome: t[2], cientifico: t[1], codSema: String(t[0]), dmc: 50, protegida: protegidaPorNome(t[1]) } : null;
 }
-const especie = cod => S.projeto.especies.find(e => String(e.cod) === String(cod)) || daTabelaSema(cod);
+const especieSema = cod => S.projeto.especies.find(e => String(e.cod) === String(cod)) || daTabelaSema(cod);
+// Aceita também o código da equipe ("C3"): devolve a espécie vinculada ou, sem vínculo, uma provisória só com o nome popular.
+const especie = cod => { const n = CAMPO.numero(cod); if (!n) return especieSema(cod); const v = CAMPO.item(S.projeto.listaCampo, n)?.codSema; return (v && especieSema(v)) || CAMPO.provisoria(S.projeto.listaCampo, n); };
 const rotuloEsp = e => `${e.cod} - ${e.nome} (${e.cientifico})`;
 function buscarSema(texto, limite = 40) {
   const q = texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); if (q.length < 2) return [];
@@ -107,16 +110,17 @@ function ligarBuscaEspecie(input, aoEscolher) {
   input.after(caixa);
   const mostrar = () => {
     const txt = input.value; if (/^\S+ - /.test(txt) && especie(txt.split(' - ')[0])) { caixa.hidden = true; return; }
-    const lista = buscarEspecies(txt);
-    caixa.innerHTML = lista.length ? lista.map(e => `<button type="button" data-cod="${esc(e.cod)}"><b>${esc(e.cod)}</b> · ${esc(e.nome)} <i>${esc(e.cientifico)}</i>${e.doProjeto ? ' <span class="selo">projeto</span>' : ''}</button>`).join('')
-      : (txt.trim() ? '<div class="dica">Nada encontrado na tabela da SEMA.</div>' : '');
+    const equipe = CAMPO.buscar(S.projeto.listaCampo, txt), lista = buscarEspecies(txt);
+    caixa.innerHTML = equipe.map(x => { const v = x.codSema && especie(x.codSema); return `<button type="button" data-cod="C${esc(x.cod)}"><b>${esc(x.cod)}</b> · ${esc(x.nome)} ${v ? `<i>${esc(v.cientifico)}</i>` : ''} <span class="selo azul">equipe</span></button>`; }).join('');
+    caixa.innerHTML += lista.length ? lista.map(e => `<button type="button" data-cod="${esc(e.cod)}"><b>SEMA ${esc(e.cod)}</b> · ${esc(e.nome)} <i>${esc(e.cientifico)}</i>${e.doProjeto ? ' <span class="selo">projeto</span>' : ''}</button>`).join('')
+      : (txt.trim() && !equipe.length ? '<div class="dica">Nada encontrado na lista da equipe nem na tabela da SEMA.</div>' : '');
     caixa.hidden = !caixa.innerHTML;
   };
   input.addEventListener('input', mostrar);
-  input.addEventListener('focus', () => { if (input.value && !especie(input.value.split(' - ')[0])) mostrar(); });
+  input.addEventListener('focus', () => { if (input.value && !/^\S+ - /.test(input.value)) mostrar(); });
   caixa.addEventListener('click', ev => {
     const b = ev.target.closest('button[data-cod]'); if (!b) return;
-    const e = especie(b.dataset.cod); input.value = rotuloEsp(e); caixa.hidden = true;
+    const e = especie(b.dataset.cod), n = CAMPO.numero(b.dataset.cod); input.value = n ? rotuloCampo(n) : rotuloEsp(e); caixa.hidden = true;
     input.dispatchEvent(new Event('input', { bubbles: true })); aoEscolher?.(e);
   });
 }
@@ -189,13 +193,13 @@ function validar(a, novo) {
 
 // ---------- telas ----------
 function mostrarAba(nome) {
-  if ((nome === 'projeto' || nome === 'planejamento' || nome === 'posinventario' || nome === 'primeirafase') && S.usuario?.papel !== 'admin') nome = 'coleta';
+  if ((nome === 'projeto' || nome === 'planejamento' || nome === 'posinventario' || nome === 'primeirafase' || nome === 'vincular') && S.usuario?.papel !== 'admin') nome = 'coleta';
   if (nome === 'planejamento' && !window.florestDesktop) nome = 'coleta';
   document.body.classList.toggle('largo', nome === 'planejamento' || nome === 'posinventario' || nome === 'primeirafase');
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('ativo', b.dataset.aba === nome));
   document.querySelector(`nav button[data-aba="${nome}"]`)?.scrollIntoView?.({ inline: 'center', block: 'nearest' });
   document.querySelectorAll('section.aba').forEach(s => s.hidden = s.id !== 'aba-' + nome);
-  ({ mapa: telaMapa, coleta: telaColeta, arvores: telaArvores, identificar: telaIdentificar, cubagem: telaCubagem, parcelas: telaParcelas, projeto: telaProjeto, exportar: telaExportar, planejamento: telaPlanejamento, posinventario: telaPosInventario, primeirafase: telaPrimeiraFase, exploracao: telaExploracao })[nome]();
+  ({ mapa: telaMapa, coleta: telaColeta, arvores: telaArvores, identificar: telaIdentificar, cubagem: telaCubagem, parcelas: telaParcelas, projeto: telaProjeto, exportar: telaExportar, planejamento: telaPlanejamento, posinventario: telaPosInventario, primeirafase: telaPrimeiraFase, exploracao: telaExploracao, vincular: telaVincular })[nome]();
   if (nome === 'coleta' || nome === 'mapa' || nome === 'parcelas' || nome === 'exploracao' || TRILHA.ativa) iniciarGps(); else pararGps();
 }
 
@@ -211,7 +215,7 @@ function telaColeta() {
     </div>
     ${S.editando ? `<div class="aviso">Editando a plaqueta ${esc(a.plaqueta)} <button class="link" id="c-cancelar">cancelar</button></div>` : ''}
     <label>Plaqueta<input id="c-plaqueta" type="number" inputmode="numeric" value="${a ? a.plaqueta : proximaPlaqueta()}"></label>
-    <label>Espécie<input id="c-esp" autocomplete="off" placeholder="digite o nome ou o código SEMA" value="${a && especie(a.codEsp) ? esc(rotuloEsp(especie(a.codEsp))) : ''}"></label>
+    <label>Espécie<input id="c-esp" autocomplete="off" placeholder="código da equipe, nome ou código SEMA" value="${esc(textoEspecie(a))}"></label>
     ${a && a.pendenteId ? '<div class="alerta">Espécie a confirmar: a árvore será salva com as fotos e características para identificação.</div>' : ''}
     ${a && (a.fotos?.length || a.caracteres) ? `<div class="dica">Identificação: ${a.fotos?.length || 0} fotos, ${Object.values(a.caracteres || {}).filter(Boolean).length} características.</div>` : ''}
     <div id="c-esp-info"></div>
@@ -268,13 +272,13 @@ function telaColeta() {
 
 function lerFormulario() {
   const g = id => $(id).value, selv = grupo => { const b = document.querySelector(`#${grupo} button.sel`); return b ? b.dataset.v : null; };
-  const codEsp = (g('#c-esp').split(' - ')[0] || '').trim();
   const base = S.editando || S.rascunho || { id: uid(), criadoEm: new Date().toISOString() };
+  const esp = lerEspecie(g('#c-esp'), base), codEsp = esp.codEsp;
   const gps = S.editando && !S.gps ? { gpsLat: base.gpsLat, gpsLon: base.gpsLon, gpsPrec: base.gpsPrec }
     : S.gps ? { gpsLat: S.gps.lat, gpsLon: S.gps.lon, gpsPrec: S.gps.prec } : { gpsLat: null, gpsLon: null, gpsPrec: null };
   return {
     ...base, upa: num(g('#c-upa')), ut: num(g('#c-ut')), faixa: num(g('#c-faixa')), plaqueta: num(g('#c-plaqueta')),
-    codEsp, categoria: selv('c-cat'), cap: num(g('#c-cap')), altura: num(g('#c-alt')),
+    ...esp, categoria: selv('c-cat'), cap: num(g('#c-cap')), altura: num(g('#c-alt')),
     qf: num(selv('c-qf')), sf: num(selv('c-sf')), x: num(g('#c-x')), y: num(g('#c-y')),
     finalidade: g('#c-fin'), obs: g('#c-obs'), equipe: S.sessao.equipe, coletor: base.coletor || S.usuario?.login || '', ...gps,
     pendenteId: codEsp ? false : !!base.pendenteId,
@@ -284,7 +288,7 @@ function lerFormulario() {
 function atualizar() {
   const a = lerFormulario(); const { erros, alertas, r } = validar(a, !S.editando);
   const eSel = especie(a.codEsp);
-  if ($('#c-esp-info')) $('#c-esp-info').innerHTML = eSel ? `${seloEspecie(eSel)}${resumoEspecieColeta(a.codEsp, a.upa)}` : '';
+  if ($('#c-esp-info')) $('#c-esp-info').innerHTML = eSel ? `<div class="dica"><b>${esc(eSel.nome)}</b> ${eSel.campo ? '(código da equipe; o escritório define o nome científico)' : `<i>${esc(eSel.cientifico)}</i>`}</div>${seloEspecie(eSel)}${resumoEspecieColeta(a.codEsp, a.upa)}` : '';
   $('#c-resultado').innerHTML = `
     <div class="calc">DAP <b>${br(r.dap, 1)}</b> cm · AB <b>${br(r.ab, 4)}</b> m² · VCC <b>${br(r.vcc, 3)}</b> m³ · VSC <b>${br(r.vsc, 3)}</b> m³ <small>(FF ${br(r.ff)})</small></div>
     ${r.calc ? `<div class="calc">UTM ${br(r.calc.E, 1)} E · ${br(r.calc.N, 1)} N</div>` : ''}
@@ -298,7 +302,7 @@ async function salvarArvore() {
   if (erros.length) return avisar('Corrija os erros em vermelho antes de salvar.', 'erro');
   if (alertas.length && !$('#c-ok').checked) return avisar('Marque que conferiu os alertas.', 'erro');
   a.alertas = alertas; a.alteradoEm = new Date().toISOString();
-  if (a.codEsp && !S.projeto.especies.find(e => String(e.cod) === String(a.codEsp))) { S.projeto.especies.push(especie(a.codEsp)); await salvarProjeto(); }
+  if (a.codEsp && !CAMPO.aVincular(a) && !S.projeto.especies.find(e => String(e.cod) === String(a.codEsp))) { S.projeto.especies.push(especie(a.codEsp)); await salvarProjeto(); }
   if (a.identificadoPeloApp && a.codEsp) { await salvarReferencia(a.codEsp, a.caracteres || {}, a.fotos || [], 'coleta'); delete a.identificadoPeloApp; }
   await DB.salvar('arvores', a);
   const i = S.arvores.findIndex(x => x.id === a.id); if (i >= 0) S.arvores[i] = a; else S.arvores.push(a);
@@ -340,7 +344,7 @@ function telaArvores() {
     <label>Filtrar por faixa<input id="a-filtro" type="number" inputmode="numeric" value="${esc(filtro)}"></label>
     <table class="lista"><thead><tr><th>Plaq.</th><th>Faixa</th><th>Espécie</th><th>Cat.</th><th>CAP</th><th>H</th><th>VCC</th><th></th></tr></thead>
     <tbody>${lista.slice(0, 300).map(a => `<tr class="${a.alertas && a.alertas.length ? 'comalerta' : ''}">
-      <td>${a.plaqueta}</td><td>${a.faixa}</td><td>${a.pendenteId ? '<b class="ruim">A confirmar</b>' : esc(especie(a.codEsp)?.nome || a.codEsp)}</td><td>${esc(a.categoria.slice(0, 5))}</td>
+      <td>${a.plaqueta}</td><td>${a.faixa}</td><td>${a.pendenteId ? '<b class="ruim">A confirmar</b>' : `${esc(especie(a.codEsp)?.nome || a.codEsp)}${a.codCampo != null ? ` <small>C${esc(a.codCampo)}</small>` : ''}${CAMPO.aVincular(a) ? ' <span class="selo cinza">a vincular</span>' : ''}`}</td><td>${esc(a.categoria.slice(0, 5))}</td>
       <td>${a.cap}</td><td>${br(a.altura)}</td><td>${br(calcular(a).vcc, 2)}</td>
       <td><button class="link" data-ed="${a.id}">editar</button> <button class="link perigo" data-del="${a.id}">apagar</button></td></tr>`).join('')}</tbody></table>
     ${lista.length > 300 ? `<p class="dica">Mostrando 300 de ${lista.length}. Use o filtro por faixa.</p>` : ''}
@@ -412,7 +416,7 @@ function telaCubagem() {
     if (!d.arv) return avisar('Plaqueta não encontrada no inventário.', 'erro');
     if (!d.comp || d.diams.length < 2) return avisar('Informe o comprimento e pelo menos 2 diâmetros.', 'erro');
     const k = CALC.cubagem(d.comp, d.diams, d.ponta, P.incluirPonta);
-    const c = { id: uid(), plaqueta: d.arv.plaqueta, faixa: d.arv.faixa, codEsp: d.arv.codEsp, nome: especie(d.arv.codEsp)?.nome || '', cap: d.arv.cap, altura: d.arv.altura,
+    const c = { id: uid(), plaqueta: d.arv.plaqueta, faixa: d.arv.faixa, codEsp: d.arv.codEsp, codCampo: d.arv.codCampo ?? null, especieFixa: !!d.arv.especieFixa, nome: especie(d.arv.codEsp)?.nome || '', cap: d.arv.cap, altura: d.arv.altura,
       comprimento: d.comp, diametros: d.diams, ponta: d.ponta, ...k, criadoEm: new Date().toISOString() };
     await DB.salvar('cubagens', c); S.cubagens.push(c); avisar(`Cubagem da plaqueta ${c.plaqueta} salva. FF ${br(k.ff, 4)}`); telaCubagem();
   };
@@ -525,6 +529,7 @@ const nomeArq = base => `${base}_${(S.projeto.imovel || 'projeto').replace(/[^\w
 
 function exportarArquivoInventario() {
   if (S.arvores.some(a => a.pendenteId)) return avisar('Há árvores com espécie a confirmar. Identifique antes de exportar para a SEMA.', 'erro');
+  if (avisoVincular(S.arvores)) return avisar(avisoVincular(S.arvores), 'erro');
   const cab = ['COD_INVENT', 'COD_UPA', 'COD_UT', 'FAIXA', 'NUM_ARVORE', 'CATEGORIA', 'COD_ESSEN', 'CAP', 'DAP', 'ALTURA', 'VCC', 'VSC', 'AB', 'SF', 'QF', 'FINALIDADE', 'LONGITUDE(GMS)', 'LATITUDE(GMS)'];
   const linhas = ordenadas().map((a, i) => {
     const r = calcular(a), e = especie(a.codEsp) || {};
@@ -535,12 +540,12 @@ function exportarArquivoInventario() {
 }
 
 function exportarFicha() {
-  const cab = ['Talhão', 'Faixa', 'Árvore', 'Tipo', 'Destinação', 'Cod_Esp', 'Nome_Vulgar', 'Nome_Cientifico', 'CAP', 'Altura', 'Classe', 'Sanidade', 'DIF', 'DLEF', 'Vol_C_Casca', 'Vol_S_Casca', 'Área_Basal', 'Coord_X_E', 'Coord_Y_N', 'Cod_SEMA', 'GPS_Lat', 'GPS_Lon', 'GPS_Precisao', 'Equipe', 'Obs'];
+  const cab = ['Talhão', 'Faixa', 'Árvore', 'Tipo', 'Destinação', 'Cod_Esp', 'Nome_Vulgar', 'Nome_Cientifico', 'CAP', 'Altura', 'Classe', 'Sanidade', 'DIF', 'DLEF', 'Vol_C_Casca', 'Vol_S_Casca', 'Área_Basal', 'Coord_X_E', 'Coord_Y_N', 'Cod_SEMA', 'GPS_Lat', 'GPS_Lon', 'GPS_Precisao', 'Equipe', 'Obs', 'Cod_Campo', 'Nome_Campo'];
   const linhas = ordenadas().map(a => {
     const r = calcular(a), e = especie(a.codEsp) || {};
     return [a.ut, a.faixa, a.plaqueta, categoria(a.categoria)?.tipo, a.categoria, a.codEsp, e.nome, e.cientifico, a.cap, br(a.altura), a.qf, a.sf, br(a.x), br(a.y),
       br(r.vcc), br(r.vsc), br(r.ab), r.calc ? br(r.calc.E, 3) : '', r.calc ? br(r.calc.N, 3) : '', e.codSema,
-      a.gpsLat != null ? br(a.gpsLat, 7) : '', a.gpsLon != null ? br(a.gpsLon, 7) : '', a.gpsPrec ?? '', a.equipe, (a.obs || '').replace(/;/g, ',')];
+      a.gpsLat != null ? br(a.gpsLat, 7) : '', a.gpsLon != null ? br(a.gpsLon, 7) : '', a.gpsPrec ?? '', a.equipe, (a.obs || '').replace(/;/g, ','), a.codCampo ?? '', a.codCampo != null ? CAMPO.item(S.projeto.listaCampo, a.codCampo)?.nome || '' : ''];
   });
   baixar(nomeArq('Ficha_de_Campo') + '.csv', linhasCsv(cab, linhas));
 }
@@ -585,9 +590,9 @@ async function importarBackup(input, substituirProjeto) {
   if (d.tipo === 'inventario100-usuarios') return `${await AUTH.mesclar(d.usuarios)} usuários importados/atualizados.`;
   if (d.tipo !== 'inventario100-backup') throw new Error('Arquivo não é um backup do app.');
   if (d.usuarios) await AUTH.mesclar(d.usuarios);
-  if (substituirProjeto) { S.projeto = { ...PROJETO_PADRAO(), ...d.projeto }; await salvarProjeto(); }
+  if (substituirProjeto) { const lista = S.projeto.listaCampo; S.projeto = { ...PROJETO_PADRAO(), ...d.projeto }; S.projeto.listaCampo = CAMPO.mesclarLista(lista, S.projeto.listaCampo); await salvarProjeto(); }
   let novas = 0;
-  for (const a of d.arvores) { if (!S.arvores.find(x => x.id === a.id)) novas++; await DB.salvar('arvores', a); }
+  for (const a of d.arvores) { const aqui = S.arvores.find(x => x.id === a.id); if (!aqui) novas++; await DB.salvar('arvores', CAMPO.mesclar(aqui, a)); }
   for (const c of d.cubagens || []) await DB.salvar('cubagens', c);
   for (const r of d.referencias || []) await DB.salvar('referencias', r);
   for (const t of d.trilhas || []) await DB.salvar('trilhas', t);
@@ -595,10 +600,11 @@ async function importarBackup(input, substituirProjeto) {
   for (const f of d.fotos || []) await DB.salvar('fotos', f);
   S.fotosMapa = await DB.listar('fotos');
   for (const p of d.parcelas || []) await DB.salvar('parcelas', p);
-  for (const a of d.amostras || []) await DB.salvar('amostras', a);
+  for (const a of d.amostras || []) await DB.salvar('amostras', CAMPO.mesclar(S.amostras.find(x => x.id === a.id), a));
   S.parcelas = await DB.listar('parcelas'); S.amostras = await DB.listar('amostras');
   S.referencias = await DB.listar('referencias');
   S.arvores = await DB.listar('arvores'); S.cubagens = await DB.listar('cubagens');
+  await aplicarVinculos();
   await exImportarBackup(d);
   const dups = plaquetasDuplicadas();
   return `${novas} árvores novas importadas de ${d.equipe || 'outro aparelho'}.` + (dups.length ? ` Atenção: plaquetas repetidas ${dups.join(', ')}.` : '');
@@ -609,6 +615,7 @@ function telaExportar() {
   const pend = S.arvores.filter(a => a.pendenteId).length;
   $('#aba-exportar').innerHTML = `
     ${pend ? `<div class="erro">${pend} árvores com espécie a confirmar (aba Identificar).</div>` : ''}
+    ${avisoVincular(S.arvores) ? `<div class="erro">${avisoVincular(S.arvores)}</div>` : ''}
     ${dups.length ? `<div class="erro">Plaquetas repetidas (${dups.join(', ')}). Corrija antes de enviar à SEMA.</div>` : ''}
     <h3>Arquivos do projeto</h3>
     <button class="grande" id="x-inv">ArquivoInventario.csv (SEMA)</button>
@@ -646,6 +653,7 @@ async function iniciar() {
   S.arvores = await DB.listar('arvores'); S.cubagens = await DB.listar('cubagens'); S.referencias = await DB.listar('referencias');
   S.trilhas = await DB.listar('trilhas'); S.fotosMapa = await DB.listar('fotos'); S.mapa = await DB.obterConfig('mapa') || null;
   S.parcelas = await DB.listar('parcelas'); S.amostras = await DB.listar('amostras');
+  await aplicarVinculos();
   document.querySelector('nav').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.aba === 'identificar') S.botanica = null; mostrarAba(b.dataset.aba); };
   if ('serviceWorker' in navigator && location.protocol !== 'file:' && !NATIVO && !DESKTOP) navigator.serviceWorker.register('sw.js');
   ligarInstalacao();

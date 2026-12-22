@@ -141,7 +141,7 @@ async function abImportarInventario(feicoes, substituir) {
     const g = CALC.utmParaGeo(E, N, z, P.sul), antiga = porPlaq[`${upaN}-${plaq}`];
     const a = { ...(antiga || {}), id: antiga?.id || `aut-${upaN}-${plaq}`, criadoEm: antiga?.criadoEm || new Date().toISOString(), alteradoEm: new Date().toISOString(),
       upa: upaN, ut: abNum(abAtrib(at, 'COD_UT', 'UT')) ?? antiga?.ut ?? 1, faixa: abNum(abAtrib(at, 'FAIXA', 'COD_FAIXA')) ?? antiga?.faixa ?? 0, x: null, y: null, plaqueta: plaq,
-      codEsp: String(e.cod), categoria: cat || antiga?.categoria || 'Remanescente', cap: abNum(abAtrib(at, 'CAP')) ?? (abNum(abAtrib(at, 'DAP')) != null ? +(abNum(abAtrib(at, 'DAP')) * Math.PI).toFixed(1) : null),
+      codEsp: String(e.cod), codCampo: null, especieFixa: false, categoria: cat || antiga?.categoria || 'Remanescente', cap: abNum(abAtrib(at, 'CAP')) ?? (abNum(abAtrib(at, 'DAP')) != null ? +(abNum(abAtrib(at, 'DAP')) * Math.PI).toFixed(1) : null),
       altura: abNum(abAtrib(at, 'ALTURA', 'HC', 'ALT_COM')), qf: abNum(abAtrib(at, 'QF')), sf: abNum(abAtrib(at, 'SF')), finalidade: abAtrib(at, 'FINALIDADE') || categoria(cat || 'Remanescente')?.finalidade,
       gpsLat: g.lat, gpsLon: g.lon, gpsPrec: 0, vccAprovado: abNum(abAtrib(at, 'VCC', 'VOLUME', 'VOL_CC')), vscAprovado: abNum(abAtrib(at, 'VSC', 'VOL_SC')),
       aprovado: true, origem: 'Inventário aprovado (shape SEMA)', coletor: antiga?.coletor || '', pendenteId: false };
@@ -167,11 +167,11 @@ async function abExportarPacote() {
 // aplica o pacote de abertura no celular (mantém os registros de exploração já feitos)
 async function abAplicarPacote(d) {
   if (d.usuarios) await AUTH.mesclar(d.usuarios);
-  S.projeto = { ...PROJETO_PADRAO(), ...d.projeto }; await salvarProjeto();
+  const lista = S.projeto.listaCampo; S.projeto = { ...PROJETO_PADRAO(), ...d.projeto }; S.projeto.listaCampo = CAMPO.mesclarLista(lista, S.projeto.listaCampo); await salvarProjeto();
   if (d.mapa) { S.mapa = d.mapa; await DB.salvarConfig('mapa', d.mapa); if (typeof MAPA !== 'undefined') MAPA.vista = null; }
   const fotos = Object.fromEntries(S.arvores.filter(a => a.fotos?.length).map(a => [a.id, a.fotos]));
   await DB.limpar('arvores'); for (const a of d.arvores || []) await DB.salvar('arvores', fotos[a.id] ? { ...a, fotos: fotos[a.id] } : a);
-  S.arvores = await DB.listar('arvores'); if (typeof EX !== 'undefined') EX.cacheArv = null;
+  S.arvores = await DB.listar('arvores'); await aplicarVinculos(); if (typeof EX !== 'undefined') EX.cacheArv = null;
   for (const [loja, l] of [['clientes', d.clientes], ['veiculos', d.veiculos]]) for (const x of l || []) await DB.salvar(loja, { ...x, enviado: true });
   S.clientes = null; await cadCarregar();
   return `Abertura da exploração carregada: ${S.arvores.length} árvores, AUTEX ${d.projeto?.explo?.autexNumero || '?'}.`;
