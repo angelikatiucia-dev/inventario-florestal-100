@@ -184,3 +184,10 @@ O fator de forma (0,7) e o volume que vale no romaneio, no SISFLORA, na NF e na 
 - **Romaneio impresso:** a coluna m³ mostra o volume que vale no romaneio (antes saía o florestal) e a coluna Esplanada mostra o nome da esplanada.
 - **Anular romaneio** (só administradora): devolve as toras para a esplanada e guarda quem anulou e o motivo. Não cancela NF nem GF nos sites oficiais.
 - **Programa de computador:** desfazer registro, anular toras e trocar senha usam uma janela própria, porque o programa não abre a caixa de texto do navegador.
+
+## 1.0.21
+
+- **Exportar:** "Planilha primitiva" e "Diagnóstico" não faziam nada ao tocar (o mesmo acontecia com "Parcelas permanentes" até a 1.0.17). Agora todo botão gera o arquivo ou diz por que não gerou.
+- **Exportar:** o backup passou para o topo da aba, com a contagem do que há no aparelho (árvores, parcelas, trilhas).
+- **Aviso "Enviar agora":** só aparece para quem tem função na exploração. Antes, as trilhas da equipe do inventário abriam o envio da exploração, que não leva as árvores nem as parcelas.
+- **Importar backup:** a mensagem mostra também as árvores de parcelas recebidas.

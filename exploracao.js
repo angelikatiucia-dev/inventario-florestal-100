@@ -773,7 +773,9 @@ async function exConsultarTora() {
 }
 
 // ---------- envio ao escritório (sem servidor: pacote por WhatsApp, e-mail ou cabo) ----------
-function exPendentes() { return [...(S.eventos || []), ...(S.toras || []), ...(S.romaneios || []), ...(S.clientes || []), ...(S.veiculos || []), ...(S.trilhas || []).filter(t => t.fim)].filter(x => !x.enviado).length; }
+// Quem não tem função na exploração (equipe do inventário) manda tudo pelo backup: as trilhas dela não contam aqui,
+// senão o aviso leva a um pacote sem as árvores coletadas.
+function exPendentes() { return !exFuncao() ? 0 : [...(S.eventos || []), ...(S.toras || []), ...(S.romaneios || []), ...(S.clientes || []), ...(S.veiculos || []), ...(S.trilhas || []).filter(t => t.fim)].filter(x => !x.enviado).length; }
 function exAvisoRede() {
   const n = exPendentes(), b = $('#ex-rede'); if (!b) return;
   b.hidden = !(n && navigator.onLine); b.innerHTML = `Internet disponível: ${n} registro(s) da exploração para mandar ao escritório. <button class="link" id="ex-rede-ir">Enviar agora</button>`;
