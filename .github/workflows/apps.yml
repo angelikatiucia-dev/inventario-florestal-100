@@ -28,6 +28,7 @@ jobs:
         run: |
           npx cap add android
           npx cap sync android
+          node android-extra/aplicar.js
       - name: Permissões (GPS e câmera), ícone e versão
         run: |
           M=android/app/src/main/AndroidManifest.xml

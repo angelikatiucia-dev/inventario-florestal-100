@@ -3,8 +3,9 @@
 Versão 1 (19/12/2026). Segue a especificação aprovada da ficha de campo.
 
 ## Abas
-- **Mapa**: imagem do projeto, limite do imóvel, UPA, UT, faixas numeradas, esplanadas, estradas, parcelas e as árvores já coletadas, com a posição do GPS ao vivo. Mostra em que UT e faixa a pessoa está, e o X e Y. "Coletar árvore aqui" abre a ficha já com UT, faixa, X e Y. "Gravar trilha" registra o percurso (a tela fica ligada enquanto grava). Exporta trilhas, árvores e faixas em KMZ.
+- **Mapa**: imagem do projeto, limite do imóvel, UPA, UT, faixas numeradas, esplanadas, estradas, parcelas e as árvores já coletadas, com a posição do GPS ao vivo. Mostra em que UT e faixa a pessoa está, e o X e Y. O mapa é livre: um dedo arrasta; dois dedos arrastam, dão zoom e giram. **Centralizar** volta para a posição do GPS com o norte para cima, a bússola só volta o norte e **Seguir** faz o mapa acompanhar a pessoa. "Coletar árvore aqui" abre a ficha já com UT, faixa, X e Y. "Gravar trilha" registra o percurso (a tela fica ligada enquanto grava). Exporta trilhas, árvores e faixas em KMZ.
 - **Coleta**: ficha da árvore. Plaqueta sugerida em sequência, espécie, categoria, CAP, altura, fuste, sanidade, X e Y na faixa, GPS automático. Calcula DAP, AB, VCC e VSC na hora. Erros em vermelho bloqueiam; alertas em amarelo pedem confirmação.
+- **Vincular espécies** (só administrador): a equipe lança a árvore pelo código dela (só nome popular) e o escritório escolhe aqui o nome científico da SEMA para cada código. O app sugere as espécies pelo nome popular e corrige todas as árvores do código. Sem decisão, os arquivos da SEMA não saem. Código digitado sozinho é o da equipe; o da SEMA é escolhido na lista de sugestões.
 - **Árvores**: lista, totais por categoria, volume de corte, editar e apagar. Avisa plaquetas repetidas.
 - **Identificar**: identificação botânica assistida. "Ensinar o app" cadastra referências de espécies conhecidas (características de casca, tronco, exsudato, cheiro e folha + fotos). Na coleta, o botão "Não sei a espécie" abre a ficha de características e o app sugere as espécies mais parecidas. Se ninguém souber, a árvore fica "a confirmar" com fotos, e a RT confirma depois. Cada confirmação vira nova referência. O ArquivoInventario.csv só sai quando não há árvores a confirmar.
 - **Cubagem**: Huber em seções de 2 m sobre as árvores abatidas. FF por espécie e total, CV. Só libera aplicar o FF na próxima UPA com CV < 15%.
@@ -21,7 +22,7 @@ Versão 1 (19/12/2026). Segue a especificação aprovada da ficha de campo.
 - Para instalar no Android com GPS, o app precisa estar publicado num endereço https.
 
 ## Mapa do projeto
-O pacote de mapa (.json) é gerado no escritório com `ferramentas/gerar_pacote_mapa.py`, a partir da imagem GeoTIFF e dos shapefiles (os mesmos do Avenza). Os pacotes ficam só na pasta do computador e não vão para o GitHub, porque têm os limites do imóvel. Para levar ao celular, mande o arquivo por WhatsApp ou cabo e carregue na aba Mapa.
+O pacote de mapa (.json ou .txt; para o Android, prefira .txt) é gerado no escritório com `ferramentas/gerar_pacote_mapa.py`, a partir da imagem GeoTIFF e dos shapefiles (os mesmos do Avenza). Os pacotes ficam só na pasta do computador e não vão para o GitHub, porque têm os limites do imóvel. Para levar ao celular, mande o arquivo por WhatsApp ou cabo e carregue na aba Mapa.
 
 ## Instalar no celular e no computador
 Endereço: https://angelikatiucia-dev.github.io/inventario-florestal-100/
@@ -36,7 +37,7 @@ Endereço: https://angelikatiucia-dev.github.io/inventario-florestal-100/
 - A administradora cadastra a equipe na aba **Projeto → Usuários** (papel Campo ou Administrador), troca senhas e desativa usuários.
 - Usuário de **Campo** não vê a aba Projeto nem o botão de apagar dados.
 - Cada árvore, trilha e foto grava quem coletou (`coletor`).
-- Para levar os logins para outro celular: **Exportar usuários (.json)** e importar na tela de primeiro acesso. O backup também leva os usuários.
+- Para levar os logins para outro celular: **Exportar usuários (.txt)** e importar na tela de primeiro acesso. No Android, também dá para tocar no arquivo no WhatsApp e escolher **Florest**. O backup também leva os usuários.
 - As senhas ficam só no aparelho, protegidas (PBKDF2), nunca em texto. Esqueceu a senha: outra pessoa administradora troca. Tenha sempre 2 administradores.
 
 ## Tipo de projeto e parcelas (aba Parcelas)
@@ -45,7 +46,10 @@ Na aba **Projeto** escolha **PMFS** ou **PEF** e informe a área (AMF no PMFS, �
 **PMFS: parcelas permanentes (TR 02, item 4)**
 - 1 parcela a cada 200 ha de AMF (mínimo 1). O app mostra quantas faltam.
 - 10 × 250 m (ou 50 × 50 m), área mínima de 0,25 ha. Inclusão a partir de DAP ≥ 10 cm (CAP 31,4), configurável.
+- Cada árvore da parcela tem X (ao longo da linha início → fim), Y (para o lado, como nas faixas) e a coordenada do GPS, e aparece no mapa ao ser salva. Editar uma árvore não troca a coordenada gravada.
 - GPS de início e fim da parcela. Cada árvore tem número próprio na parcela e, se tiver, a plaqueta do IF 100%.
+- **Remedição (2ª, 3ª medição...):** carregue a ficha da medição anterior (.xlsx ou .csv: a do SIMLAM ou outra com parcela, placa, espécie, CAP e altura) em "Ficha da medição anterior". O app cria as parcelas e as árvores e abre a medição seguinte. A equipe lança só CAP e altura novos, marca as mortas, cortadas ou não encontradas e inclui as árvores novas em "+ Árvore nova (ingresso)". O app mostra a medida anterior e pede conferência quando o CAP diminui ou cresce demais.
+- Exportar traz "Remedição das parcelas": crescimento por árvore, mortalidade e ingressos por parcela.
 - Medições: 1ª antes da exploração, 2ª logo após, 3ª três anos depois e depois a cada 5 anos. "+ Nova medição" copia as árvores vivas para remedir.
 
 **PEF: inventário amostral para lenha (TR 03, item 2.6, e TR 12, item 3.2)**

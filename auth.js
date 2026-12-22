@@ -75,6 +75,16 @@ const AUTH = (() => {
 })();
 
 // ---------- telas de login ----------
+// Aparelho ainda sem usuários: o arquivo de usuários, um backup ou o pacote de abertura traz os logins.
+async function importarPrimeiroAcesso(d) {
+  if (d.tipo === 'florest-abertura') { avisar(await abAplicarPacote(d) + ' Entre com seu login.'); return telaLogin(); }
+  const n = await AUTH.mesclar(d.usuarios);
+  if (!n) throw new Error('Esse arquivo não tem usuários.');
+  // aparelho novo: o backup traz também o projeto e as árvores, de uma vez
+  if (d.tipo === 'inventario100-backup') { await importarBackupDados(d, aparelhoVazio()); avisar(`Projeto ${S.projeto.imovel || ''} e ${n} usuários importados. Entre com seu login.`); return telaLogin(); }
+  avisar(`${n} usuários importados. Entre com seu login.`); telaLogin();
+}
+
 async function telaLogin() {
   const caixa = document.getElementById('login');
   const lista = await AUTH.usuarios();
@@ -111,11 +121,7 @@ async function telaLogin() {
     };
     document.getElementById('l-importar').onchange = async e => {
       try {
-        const d = JSON.parse(await lerArquivoTexto(e.target));
-        if (d.tipo === 'florest-abertura') { avisar(await abAplicarPacote(d) + ' Entre com seu login.'); return telaLogin(); }
-        const n = await AUTH.mesclar(d.usuarios);
-        if (!n) throw new Error('Esse arquivo não tem usuários.');
-        avisar(`${n} usuários importados. Entre com seu login.`); telaLogin();
+        await importarPrimeiroAcesso(lerPacote(await lerArquivoTexto(e.target)));
       } catch (err) { msg(err.message); }
     };
   } else {
@@ -140,6 +146,8 @@ function mostrarUsuarioNoTopo() {
   document.querySelector('nav button[data-aba="planejamento"]').hidden = !(ehAdmin && window.florestDesktop);
   // Pós-inventário: administrador (melhor no computador, mas funciona em qualquer aparelho)
   document.querySelector('nav button[data-aba="posinventario"]').hidden = !ehAdmin;
+  // Vincular espécies: o escritório liga o código da equipe ao nome científico da SEMA
+  document.querySelector('nav button[data-aba="vincular"]').hidden = !ehAdmin;
   // 1ª fase: pode ser protocolada antes do inventário 100%
   document.querySelector('nav button[data-aba="primeirafase"]').hidden = !ehAdmin;
   // Exploração: todos (cada um vê o que a sua função registra)
@@ -170,7 +178,7 @@ async function htmlUsuarios() {
     <label>Função na exploração (para a produção)<select id="u-funcao"><option value="">— (inventário)</option>${EXP.FUNCOES.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>
     <button id="u-criar">+ Criar usuário</button>
     <p class="dica">Para usar os mesmos logins em outros celulares, exporte o arquivo de usuários e importe no primeiro acesso do outro aparelho (o backup também leva os usuários). As senhas vão protegidas, nunca em texto.</p>
-    <button id="u-exportar">Exportar usuários (.json)</button>`;
+    <button id="u-exportar">Exportar usuários (.txt)</button>`;
 }
 
 function ligarUsuarios() {
@@ -182,7 +190,7 @@ function ligarUsuarios() {
   });
   $('#u-exportar').onclick = tenta(async () => {
     const usuarios = await AUTH.usuarios();
-    baixar(nomeArq('Usuarios') + '.json', JSON.stringify({ tipo: 'inventario100-usuarios', data: new Date().toISOString(), usuarios }), 'application/json');
+    baixar(nomeArq('Usuarios') + '.txt', JSON.stringify({ tipo: 'inventario100-usuarios', data: new Date().toISOString(), usuarios }), 'text/plain');
   });
   document.querySelectorAll('[data-usenha]').forEach(b => b.onclick = tenta(async () => {
     const login = b.dataset.usenha, nova = prompt(`Nova senha para ${login} (mínimo 6 caracteres):`);

@@ -148,6 +148,7 @@ function prjSirgasUtm(zona) {
 }
 
 function exportarShapeSema() {
+  if (avisoVincular(S.arvores)) return avisar(avisoVincular(S.arvores), 'erro');
   const P = S.projeto, z = +P.zonaUtm;
   const campos = [['ID', 'N', 35], ['COD_INVENT', 'N', 35], ['COD_APRT', 'N', 10], ['COD_UPA', 'N', 10], ['COD_UT', 'N', 10], ['FAIXA', 'N', 10], ['NUM_ARVORE', 'N', 10],
     ['CATEGORIA', 'C', 20], ['COD_ESSEN', 'N', 10], ['QF', 'C', 10], ['CAP', 'F', 18, 12], ['ALTURA', 'F', 18, 12], ['DAP', 'F', 18, 12], ['VCC', 'F', 18, 12], ['AB', 'F', 18, 12],

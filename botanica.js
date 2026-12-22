@@ -94,8 +94,7 @@ function telaIdentificar() {
 
   corpo.innerHTML = `
     <h3>${titulo}</h3>
-    ${B.modo === 'ensinar' ? `<label>Espécie (já conhecida)<input id="i-esp" list="lista-esp-i" placeholder="nome popular, científico ou código SEMA" value="${esc(B.esp || '')}"></label>
-      <datalist id="lista-esp-i">${S.projeto.especies.map(e => `<option value="${esc(rotuloEsp(e))}">`).join('')}</datalist>` : ''}
+    ${B.modo === 'ensinar' ? `<label>Espécie (já conhecida)<input id="i-esp" autocomplete="off" placeholder="código da equipe, nome ou código SEMA" value="${esc(B.esp || '')}"></label>` : ''}
     <p class="dica">Marque só o que conseguir observar. Toque de novo para desmarcar.</p>
     ${CARACTERES.map(c => `<div class="rotulo">${c.nome}</div><div class="botoes" data-car="${c.k}">
       ${c.op.map(o => `<button data-v="${esc(o)}" class="${B.caracteres[c.k] === o ? 'sel' : ''}">${esc(o)}</button>`).join('')}</div>`).join('')}
@@ -106,7 +105,7 @@ function telaIdentificar() {
     ${B.modo !== 'ensinar' ? `<h3>Espécies mais parecidas</h3><div id="i-sugestoes"></div>` : ''}
     <div id="i-acoes"></div>`;
 
-  if ($('#i-esp')) $('#i-esp').oninput = e => B.esp = e.target.value;
+  if ($('#i-esp')) { $('#i-esp').oninput = e => B.esp = e.target.value; ligarBuscaEspecie($('#i-esp')); }
   corpo.querySelectorAll('[data-car]').forEach(g => g.onclick = ev => {
     const b = ev.target.closest('button'); if (!b) return;
     B.caracteres[g.dataset.car] = B.caracteres[g.dataset.car] === b.dataset.v ? null : b.dataset.v;
@@ -138,31 +137,31 @@ function telaIdentificar() {
   if (B.modo === 'ensinar') {
     acoes.innerHTML = `<button class="principal" id="i-salvar">Salvar referência</button>`;
     $('#i-salvar').onclick = async () => {
-      const cod = ($('#i-esp').value.split(' - ')[0] || '').trim();
+      const cod = lerEspecie($('#i-esp').value).codEsp;
       if (!especie(cod)) return avisar('Escolha a espécie.', 'erro');
       if (Object.values(B.caracteres).filter(Boolean).length < 3) return avisar('Marque pelo menos 3 características.', 'erro');
       await salvarReferencia(cod, B.caracteres, B.fotos, 'cadastro');
       avisar(`Referência de ${especie(cod).nome} salva.`); S.botanica = { modo: 'ensinar', caracteres: {}, fotos: [] }; telaIdentificar(); scrollTo(0, 0);
     };
   } else {
-    acoes.innerHTML = `<label>Ou escolha a espécie direto<input id="i-esp2" list="lista-esp-i2" placeholder="nome popular, científico ou código"></label>
-      <datalist id="lista-esp-i2">${S.projeto.especies.map(e => `<option value="${esc(rotuloEsp(e))}">`).join('')}</datalist>
+    acoes.innerHTML = `<label>Ou escolha a espécie direto<input id="i-esp2" autocomplete="off" placeholder="código da equipe, nome ou código SEMA"></label>
       <button id="i-usar">Usar esta espécie</button>
       ${B.modo === 'coleta' ? '<button class="principal" id="i-depois">Não sei: salvar como "a confirmar"</button>' : ''}`;
     const escolher = async cod => {
       if (!especie(cod)) return avisar('Espécie não encontrada.', 'erro');
       if (B.modo === 'coleta') {
-        Object.assign(S.rascunho, { codEsp: String(cod), caracteres: B.caracteres, fotos: B.fotos, pendenteId: false, identificadoPeloApp: true });
+        Object.assign(S.rascunho, CAMPO.doCodigo(S.projeto.listaCampo, cod, S.rascunho), { caracteres: B.caracteres, fotos: B.fotos, pendenteId: false, identificadoPeloApp: true });
         S.botanica = null; mostrarAba('coleta');
       } else {
-        const a = B.arvore; Object.assign(a, { codEsp: String(cod), caracteres: B.caracteres, fotos: B.fotos, pendenteId: false, identificadoEm: new Date().toISOString() });
+        const a = B.arvore; Object.assign(a, CAMPO.doCodigo(S.projeto.listaCampo, cod, a), { caracteres: B.caracteres, fotos: B.fotos, pendenteId: false, identificadoEm: new Date().toISOString() });
         await DB.salvar('arvores', a); await salvarReferencia(cod, B.caracteres, B.fotos, 'confirmação');
-        if (!S.projeto.especies.find(e => String(e.cod) === String(cod))) { S.projeto.especies.push(especie(cod)); await salvarProjeto(); }
+        if (!CAMPO.numero(cod) && !S.projeto.especies.find(e => String(e.cod) === String(cod))) { S.projeto.especies.push(especie(cod)); await salvarProjeto(); }
         avisar(`Plaqueta ${a.plaqueta}: ${especie(cod).nome}. Referência salva.`); S.botanica = { modo: 'pendentes' }; telaIdentificar();
       }
     };
     $('#i-sugestoes').onclick = e => { const c = e.target.dataset.escolher; if (c) escolher(c); };
-    $('#i-usar').onclick = () => escolher(($('#i-esp2').value.split(' - ')[0] || '').trim());
+    $('#i-usar').onclick = () => { const l = lerEspecie($('#i-esp2').value); escolher(l.codCampo ? 'C' + l.codCampo : l.codEsp); };
+    ligarBuscaEspecie($('#i-esp2'));
     if (B.modo === 'coleta') $('#i-depois').onclick = () => {
       Object.assign(S.rascunho, { codEsp: '', caracteres: B.caracteres, fotos: B.fotos, pendenteId: true }); S.botanica = null; mostrarAba('coleta');
     };

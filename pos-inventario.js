@@ -92,7 +92,7 @@ function piLista(nUpa) {
     const r = calcular(a), e = esp(a.codEsp) || {}, st = statusEspecie(e);
     return { upa: a.upa, ut: a.ut, faixa: a.faixa, plaqueta: a.plaqueta, categoria: a.categoria, codEsp: a.codEsp, codSema: e.codSema || a.codEsp, nome: e.nome || String(a.codEsp), cientifico: e.cientifico || '',
       cap: a.cap, dap: r.dap, altura: a.altura, vcc: r.vcc, vsc: r.vsc, ab: r.ab, sf: a.sf, qf: a.qf, finalidade: a.finalidade, dmc: +e.dmc || 50,
-      proibida: st.proibida, vulneravel: st.vulneravel, ameaca: st.ameaca, E: r.calc?.E ?? null, N: r.calc?.N ?? null, lat: r.geo?.lat ?? null, lon: r.geo?.lon ?? null, pendente: !!a.pendenteId };
+      proibida: st.proibida, vulneravel: st.vulneravel, ameaca: st.ameaca, E: r.calc?.E ?? null, N: r.calc?.N ?? null, lat: r.geo?.lat ?? null, lon: r.geo?.lon ?? null, pendente: !!a.pendenteId || CAMPO.aVincular(a) };
   });
 }
 
