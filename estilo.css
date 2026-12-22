@@ -157,3 +157,9 @@ nav .ico { font-style: normal; }
 .vinc-cand { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .vinc-cand button { background: var(--verde2); color: #fff; border: 0; }
 .vinc-filtros { margin-top: 12px; }
+/* Mapa livre: botões sobre o mapa */
+.mapa-caixa { position: relative; }
+#m-norte, #m-centro { position: absolute; right: 10px; margin: 0; border: 0; background: rgba(20, 30, 20, .82); color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+#m-norte { top: 10px; width: 46px; height: 46px; padding: 0; border-radius: 50%; }
+#m-norte i { display: flex; flex-direction: column-reverse; align-items: center; justify-content: center; height: 100%; font-style: normal; font-size: 12px; line-height: 1; color: #ff5a4f; } #m-norte b { color: #fff; font-size: 13px; }
+#m-centro { bottom: 10px; padding: 12px 14px; font-weight: 600; border-radius: 24px; }

@@ -1,7 +1,7 @@
 // Mapa offline (tipo Avenza): imagem do projeto, limites, faixas, árvores, GPS ao vivo e trilha.
 // Tudo é desenhado em UTM (SIRGAS 2000), o mesmo sistema da imagem e dos shapefiles.
 
-const MAPA = { canvas: null, ctx: null, vista: null, img: null, toques: new Map(), seguir: true };
+const MAPA = { canvas: null, ctx: null, vista: null, img: null, toques: new Map(), seguir: false };   // vista: { E, N, mpp (m por pixel), rot (giro em radianos) }
 const CORES_CAT = { 'Corte': '#ff3b30', 'Remanescente': '#34c759', 'Porta Sementes': '#ffcc00', 'Proibida de corte': '#af52de' };
 const CORES_ETAPA = { inventariada: '#ff3b30', abatida: '#ff9500', nao_abatida: '#8e8e93', arrastada: '#007aff', repicada: '#5a3a1a' };
 
@@ -142,7 +142,7 @@ function navAtualizar() {
   el.hidden = false;
   if (!S.gps) { el.innerHTML = `<div><b>Indo até a plaqueta ${a.plaqueta}</b> · esperando o GPS… <button class="link" id="m-navfim">parar</button></div>`; $('#m-navfim').onclick = navParar; return; }
   const u = CALC.geoParaUtm(S.gps.lat, S.gps.lon, +S.projeto.zonaUtm), dE = r.calc.E - u.E, dN = r.calc.N - u.N, d = Math.hypot(dE, dN);
-  const az = (Math.atan2(dE, dN) * 180 / Math.PI + 360) % 360, seta = NAV.rumo != null ? (az - NAV.rumo + 360) % 360 : az;
+  const az = (Math.atan2(dE, dN) * 180 / Math.PI + 360) % 360, seta = NAV.rumo != null ? (az - NAV.rumo + 360) % 360 : az + (MAPA.vista?.rot || 0) * 180 / Math.PI;
   if (d <= Math.max(8, S.gps.prec) && !NAV.chegou) { NAV.chegou = true; navigator.vibrate?.([200, 100, 200]); }
   el.innerHTML = `<div class="nav-seta" style="transform:rotate(${seta.toFixed(0)}deg)">➤</div>
     <div class="nav-txt"><b>Plaqueta ${a.plaqueta}</b> · ${esc(especie(a.codEsp)?.nome || '')} · ${esc(a.categoria)}<br>
@@ -218,12 +218,14 @@ function desenhar() {
   if (c.width !== W * dpr) { c.width = W * dpr; c.height = H * dpr; }
   const g = MAPA.ctx, v = MAPA.vista; g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.fillStyle = '#20301f'; g.fillRect(0, 0, W, H);
-  const tx = E => (E - v.E) / v.mpp + W / 2, ty = N => (v.N - N) / v.mpp + H / 2;
+  const co = Math.cos(v.rot || 0), si = Math.sin(v.rot || 0);
+  const pt = (E, N) => { const a = (E - v.E) / v.mpp, b = (v.N - N) / v.mpp; return [a * co - b * si + W / 2, a * si + b * co + H / 2]; };
   const m = S.mapa;
   if (m?.imagem && MAPA.img?.complete) {
-    const im = m.imagem; g.drawImage(MAPA.img, tx(im.x0), ty(im.y0), im.w * im.px / v.mpp, im.h * im.px / v.mpp);
+    const im = m.imagem; g.save(); g.translate(W / 2, H / 2); g.rotate(v.rot || 0);
+    g.drawImage(MAPA.img, (im.x0 - v.E) / v.mpp, (v.N - im.y0) / v.mpp, im.w * im.px / v.mpp, im.h * im.px / v.mpp); g.restore();
   }
-  const caminho = (pts, fechar) => { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(tx(x), ty(y)) : g.moveTo(tx(x), ty(y))); if (fechar) g.closePath(); };
+  const caminho = (pts, fechar) => { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(...pt(x, y)) : g.moveTo(...pt(x, y))); if (fechar) g.closePath(); };
   for (const cam of m?.camadas || []) {
     if (cam.id === 'faixas' || S.camadasOcultas?.[cam.id]) continue;
     g.strokeStyle = cam.cor; g.lineWidth = cam.id === 'imovel' ? 3 : cam.id === 'upa' ? 2.5 : 1.5;
@@ -238,7 +240,7 @@ function desenhar() {
     S.projeto.faixas.forEach(f => {
       const az = f.azimute * Math.PI / 180, b = [f.e0 + f.comprimento * Math.sin(az), f.n0 + f.comprimento * Math.cos(az)];
       caminho([[f.e0, f.n0], b]); g.stroke();
-      if (v.mpp < 6) { g.fillText(f.faixa, tx(f.e0) - 4, ty(f.n0) - 4); }
+      if (v.mpp < 6) { const [x, y] = pt(f.e0, f.n0); g.fillText(f.faixa, x - 4, y - 4); }
     });
   }
   // árvores coletadas
@@ -247,7 +249,7 @@ function desenhar() {
   MAPA.pontos = [];
   if (!S.camadasOcultas?.arvores) for (const a of S.arvores) {
     const r = calcular(a); if (!r.calc) continue;
-    const x = tx(r.calc.E), y = ty(r.calc.N), et = explo && a.categoria === 'Corte' ? explo[a.id]?.etapa || 'inventariada' : null;
+    const [x, y] = pt(r.calc.E, r.calc.N), et = explo && a.categoria === 'Corte' ? explo[a.id]?.etapa || 'inventariada' : null;
     MAPA.pontos.push([x, y, a.id]);
     g.fillStyle = a.pendenteId ? '#fff' : et ? CORES_ETAPA[et] : CORES_CAT[a.categoria] || '#fff';
     g.beginPath(); g.arc(x, y, v.mpp < 2 ? 5 : 3, 0, 7); g.fill();
@@ -262,20 +264,20 @@ function desenhar() {
     const eixo = eixoParcela(p), canto = (x, y) => { const q = CALC.posicaoNaFaixa(eixo, x, y, +S.projeto.ladoY || 1); return [q.E, q.N]; };
     g.strokeStyle = '#ff9800'; g.lineWidth = 2;
     if (eixo) { const comp = CALC.distancia(a, b); caminho([canto(0, 0), canto(comp, 0), canto(comp, p.largura), canto(0, p.largura)], true); g.fillStyle = 'rgba(255,152,0,.22)'; g.fill(); g.stroke(); }
-    else { g.beginPath(); g.arc(tx(a.E), ty(a.N), 6, 0, 7); g.stroke(); }
-    g.fillStyle = '#ff9800'; g.font = 'bold 13px system-ui'; g.fillText('P' + p.numero, tx(a.E) + 6, ty(a.N) - 6);
+    else { g.beginPath(); g.arc(...pt(a.E, a.N), 6, 0, 7); g.stroke(); }
+    g.fillStyle = '#ff9800'; g.font = 'bold 13px system-ui'; const [x, y] = pt(a.E, a.N); g.fillText('P' + p.numero, x + 6, y - 6);
   }
   // árvores das parcelas (quadrado; o inventário é círculo)
   MAPA.pontosAm = [];
   if (!S.camadasOcultas?.amostras) for (const { a, pos } of amostrasNoMapa()) {
-    const x = tx(pos.E), y = ty(pos.N), t = v.mpp < 2 ? 5 : 3; MAPA.pontosAm.push([x, y, a.id]);
+    const [x, y] = pt(pos.E, pos.N), t = v.mpp < 2 ? 5 : 3; MAPA.pontosAm.push([x, y, a.id]);
     g.fillStyle = a.sf === 9 ? '#8e8e93' : '#00c7be'; g.fillRect(x - t, y - t, 2 * t, 2 * t); g.strokeStyle = '#fff'; g.lineWidth = 1; g.strokeRect(x - t, y - t, 2 * t, 2 * t);
     if (S.mapaSelAm === a.id) { g.strokeStyle = '#00e5ff'; g.lineWidth = 3; g.strokeRect(x - 10, y - 10, 20, 20); }
     if (v.mpp < 0.3) { g.fillStyle = '#fff'; g.font = '11px system-ui'; g.fillText(a.plaqueta, x + 8, y + 4); }
   }
   // fotos
   if (!S.camadasOcultas?.fotos) for (const f of S.fotosMapa) {
-    const u = CALC.geoParaUtm(f.lat, f.lon, +S.projeto.zonaUtm), x = tx(u.E), y = ty(u.N);
+    const u = CALC.geoParaUtm(f.lat, f.lon, +S.projeto.zonaUtm), [x, y] = pt(u.E, u.N);
     g.fillStyle = '#ff2d95'; g.strokeStyle = '#fff'; g.lineWidth = 2; g.fillRect(x - 6, y - 5, 12, 10); g.strokeRect(x - 6, y - 5, 12, 10);
   }
   // trilhas
@@ -291,10 +293,12 @@ function desenhar() {
   }
   // GPS
   if (S.gps) {
-    const u = CALC.geoParaUtm(S.gps.lat, S.gps.lon, +S.projeto.zonaUtm), x = tx(u.E), y = ty(u.N);
+    const u = CALC.geoParaUtm(S.gps.lat, S.gps.lon, +S.projeto.zonaUtm), [x, y] = pt(u.E, u.N);
     g.fillStyle = 'rgba(0,122,255,.18)'; g.beginPath(); g.arc(x, y, Math.max(6, S.gps.prec / v.mpp), 0, 7); g.fill();
     g.fillStyle = '#007aff'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); g.stroke();
   }
+  // bússola: mostra o norte e volta para ele ao tocar
+  const bus = $('#m-norte i'); if (bus) bus.style.transform = `rotate(${(v.rot || 0) * 180 / Math.PI}deg)`;
   // escala
   const alvo = 100 * v.mpp, passo = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find(s => s >= alvo / 2) || 5000;
   g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(8, H - 28, passo / v.mpp + 16, 22); g.strokeStyle = '#fff'; g.lineWidth = 2;
@@ -331,7 +335,9 @@ function telaMapa() {
       <button id="m-tudo">⤢</button><button id="m-mais">+</button><button id="m-menos">−</button>
     </div>
     <div id="m-nav" class="m-nav" hidden></div>
-    <div class="mapa-caixa"><canvas id="m-canvas"></canvas></div>
+    <div class="mapa-caixa"><canvas id="m-canvas"></canvas>
+      <button id="m-norte" title="Voltar o norte para cima"><i><b>N</b>▲</i></button>
+      <button id="m-centro" title="Voltar para a minha posição, com o norte para cima">⌖ Centralizar</button></div>
     <div id="m-info" class="calc"></div>
     <p class="dica">${S.arvores.length} árvores do inventário (círculo) · ${amostrasNoMapa().length} árvores das parcelas (quadrado). Toque numa árvore para ver os dados.</p>
     ${S.eventos?.length || S.toras?.length ? `<div class="legenda-explo">${[['inventariada', 'para abater'], ['abatida', 'abatida'], ['arrastada', 'na esplanada'], ['repicada', 'repicada'], ['nao_abatida', 'não abatida']].map(([k, t]) => `<span><i style="background:${CORES_ETAPA[k]}"></i>${t}</span>`).join('')}</div>` : ''}
@@ -357,6 +363,8 @@ function telaMapa() {
   $('#m-trilha').onclick = () => TRILHA.ativa ? pararTrilha() : iniciarTrilha();
   $('#m-seguir').onclick = () => { MAPA.seguir = !MAPA.seguir; $('#m-seguir').classList.toggle('sel', MAPA.seguir); aoMudarGps(); };
   $('#m-tudo').onclick = () => { MAPA.seguir = false; MAPA.vista = vistaInicial(); telaMapa(); };
+  $('#m-norte').onclick = () => { MAPA.vista.rot = 0; desenhar(); navAtualizar(); };
+  $('#m-centro').onclick = centralizarMapa;
   $('#m-mais').onclick = () => { MAPA.vista.mpp /= 1.6; desenhar(); };
   $('#m-menos').onclick = () => { MAPA.vista.mpp *= 1.6; desenhar(); };
   $('#m-kmz').onclick = exportarKmz;
@@ -405,24 +413,48 @@ function tocarNoMapa(x, y) {
   if (melhor && window.exTocarArvoreMapa) { window.exTocarArvoreMapa(melhor.id); desenhar(); }
 }
 
+// Centralizar: volta para a posição do GPS com o norte para cima; sem GPS, mostra o mapa inteiro.
+function centralizarMapa() {
+  if (S.gps) { const u = CALC.geoParaUtm(S.gps.lat, S.gps.lon, +S.projeto.zonaUtm); MAPA.vista = { ...MAPA.vista, E: u.E, N: u.N, rot: 0 }; }
+  else { MAPA.vista = vistaInicial(); avisar('Sem GPS: mostrando o mapa inteiro.'); }
+  desenhar(); navAtualizar();
+}
+
+// Leva o ponto que estava em (x0, y0) na tela para (x1, y1), aplicando zoom e giro. É o que prende o mapa aos dedos.
+function moverVista(v, W, H, [x0, y0], [x1, y1], zoom = 1, giro = 0) {
+  const solo = (x, y, mpp, rot) => { const a = x - W / 2, b = y - H / 2, c = Math.cos(rot), s = Math.sin(rot); return [(a * c + b * s) * mpp, (a * s - b * c) * mpp]; };
+  const r0 = v.rot || 0, [e0, n0] = solo(x0, y0, v.mpp, r0), mpp = Math.min(500, Math.max(0.05, v.mpp * zoom)), rot = Math.atan2(Math.sin(r0 + giro), Math.cos(r0 + giro)), [e1, n1] = solo(x1, y1, mpp, rot);
+  v.E += e0 - e1; v.N += n0 - n1; v.mpp = mpp; v.rot = rot;
+}
+
 function ligarGestos(c) {
   const v = () => MAPA.vista;
+  let quadro = 0; const redesenhar = () => { if (!quadro) quadro = requestAnimationFrame(() => { quadro = 0; desenhar(); }); };   // um desenho por quadro: não engasga no celular
+  const soltarSeguir = () => { if (MAPA.seguir) { MAPA.seguir = false; $('#m-seguir')?.classList.remove('sel'); } };
   c.onpointerdown = e => { c.setPointerCapture(e.pointerId); MAPA.toques.set(e.pointerId, { x: e.clientX, y: e.clientY }); MAPA.inicioToque = MAPA.toques.size === 1 ? { x: e.clientX, y: e.clientY, t: Date.now() } : null; };
   c.onpointerup = c.onpointercancel = e => {
-    const i = MAPA.inicioToque; MAPA.toques.delete(e.pointerId); MAPA.pinca = null; MAPA.inicioToque = null;
+    const i = MAPA.inicioToque; MAPA.toques.delete(e.pointerId); MAPA.inicioToque = null;
+    if (MAPA.giro && Math.abs(v().rot || 0) < 0.07) { v().rot = 0; redesenhar(); }   // quase no norte: encaixa
+    MAPA.giro = null;
     if (e.type === 'pointerup' && i && Math.hypot(e.clientX - i.x, e.clientY - i.y) < 8 && Date.now() - i.t < 600) { const r = c.getBoundingClientRect(); tocarNoMapa(e.clientX - r.left, e.clientY - r.top); }
   };
   c.onpointermove = e => {
     const ant = MAPA.toques.get(e.pointerId); if (!ant) return;
-    if (MAPA.toques.size === 1) { v().E -= (e.clientX - ant.x) * v().mpp; v().N += (e.clientY - ant.y) * v().mpp; MAPA.seguir = false; $('#m-seguir')?.classList.remove('sel'); }
+    const r = c.getBoundingClientRect(), W = c.clientWidth, H = c.clientHeight;
+    // dois dedos: arrasta, dá zoom e gira ao mesmo tempo, em volta do ponto entre os dedos
+    const par = () => { const [a, b] = [...MAPA.toques.values()]; return { m: [(a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top], d: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), ang: Math.atan2(b.y - a.y, b.x - a.x) }; };
+    const antes = MAPA.toques.size === 2 ? par() : null;
     MAPA.toques.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (MAPA.toques.size === 2) {
-      const [a, b] = [...MAPA.toques.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
-      if (MAPA.pinca) v().mpp *= MAPA.pinca / d; MAPA.pinca = d;
-    }
-    desenhar();
+    if (MAPA.toques.size === 1) moverVista(v(), W, H, [ant.x - r.left, ant.y - r.top], [e.clientX - r.left, e.clientY - r.top]);
+    else if (antes) {
+      const dep = par(), da = Math.atan2(Math.sin(dep.ang - antes.ang), Math.cos(dep.ang - antes.ang)), g = MAPA.giro ||= { soma: 0, livre: false };
+      g.soma += da; const giro = g.livre ? da : 0; if (Math.abs(g.soma) > 0.12) g.livre = true;   // só gira depois de uns 7°, para o zoom comum não entortar
+      moverVista(v(), W, H, antes.m, dep.m, antes.d / dep.d, giro);
+    } else return;
+    if (!MAPA.inicioToque || Math.hypot(e.clientX - MAPA.inicioToque.x, e.clientY - MAPA.inicioToque.y) >= 8) soltarSeguir();
+    redesenhar();
   };
-  c.onwheel = e => { e.preventDefault(); const d = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY; v().mpp = Math.min(500, Math.max(0.05, v().mpp * Math.exp(Math.max(-1, Math.min(1, d * 0.002))))); desenhar(); }; // trackpad: proporcional e com limites
+  c.onwheel = e => { e.preventDefault(); const d = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY; const r = c.getBoundingClientRect(), p = [e.clientX - r.left, e.clientY - r.top]; moverVista(v(), c.clientWidth, c.clientHeight, p, p, Math.exp(Math.max(-1, Math.min(1, d * 0.002)))); redesenhar(); }; // trackpad: proporcional e com limites
 }
 
 async function importarPacoteMapa(e) {
