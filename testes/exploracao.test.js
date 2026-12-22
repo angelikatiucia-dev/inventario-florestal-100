@@ -99,3 +99,14 @@ console.log('ok');
   assert.strictEqual(EXP.volumeTora(t, { ...pm, volumeRomaneio: 'florestal' }), v.florestal);
   console.log('formula mt ok', v.florestal.toFixed(4), v.comercial.toFixed(4));
 }
+
+// código da tora no SISFLORA: igual na planilha geral e na aba do romaneio, com e sem letra; anulada não conta
+{
+  const pm = { ...EXP.PARAMETROS(), codigoSisflora: '51.4014.2024' };
+  const arv = [{ id: 'a', plaqueta: 1, codEsp: 1, categoria: 'Corte' }, { id: 'b', plaqueta: 2, codEsp: 1, categoria: 'Corte' }];
+  const ts = [{ id: 't1', arvoreId: 'a', plaqueta: 1, secao: 'A', volume: 1 }, { id: 't2', arvoreId: 'b', plaqueta: 2, secao: 'A', volume: 1 }, { id: 't3', arvoreId: 'b', plaqueta: 2, secao: 'B', volume: 1 }];
+  const cods = EXP.linhasSisflora(arv, { a: { toras: [ts[0]] }, b: { toras: [ts[1], ts[2]] } }, ts, new Set(), pm, () => null, () => '').map(l => l[0]);
+  assert.deepStrictEqual(ts.map(t => EXP.codToraSis(pm, t, ts)), ['51.4014.2024.1', '51.4014.2024.2A', '51.4014.2024.2B']);
+  assert.deepStrictEqual([...cods].sort(), ts.map(t => EXP.codToraSis(pm, t, ts)).sort());
+  console.log('codigo sisflora ok');
+}

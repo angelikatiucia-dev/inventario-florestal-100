@@ -98,7 +98,7 @@ function docTela(id) {
     <button class="grande" id="doc-imprimir">Imprimir rascunho</button>`);
   $('#doc-voltar').onclick = () => { EX.doc = null; exVistaRomaneio(); };
   const reler = () => { const y = scrollY; docTela(id); scrollTo(0, y); };
-  const copiar = async txt => { try { await navigator.clipboard.writeText(txt); avisar('Copiado: ' + txt.slice(0, 40)); } catch (e) { prompt('Copie o texto:', txt); } };
+  const copiar = async txt => { try { await navigator.clipboard.writeText(txt); avisar('Copiado: ' + txt.slice(0, 40)); } catch (e) { perguntar('Copie o texto:', txt); } };
   $('#ex-corpo').querySelectorAll('[data-copia]').forEach(b => b.onclick = () => copiar(b.dataset.copia));
   $('#ex-corpo').querySelector('[data-copia-rota]').onclick = () => copiar($('#doc-rota').value);
   $('#ex-corpo').querySelectorAll('[data-fis]').forEach(i => i.onchange = async () => { F[i.dataset.fis] = i.value.trim(); await salvarProjeto(); reler(); });

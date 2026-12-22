@@ -43,6 +43,18 @@ async function compartilharNativo(nome, blob) {
   await Share.share({ title: nome, dialogTitle: 'Salvar ou enviar ' + nome, url: res.uri });
 }
 
+// Pergunta com campo de texto. O prompt() do navegador não existe no programa de computador (Electron).
+// Devolve o texto, ou null se a pessoa cancelar.
+function perguntar(pergunta, valor = '') {
+  return new Promise(ok => {
+    const d = document.createElement('dialog'); d.className = 'perguntar';
+    d.innerHTML = `<form method="dialog"><label>${esc(pergunta)}<input name="r" value="${esc(valor)}" autocomplete="off"></label>
+      <div class="linha2"><button value="sim" class="principal">OK</button><button value="nao" type="button">Cancelar</button></div></form>`;
+    d.querySelector('[value="nao"]').onclick = () => d.close('nao');
+    d.onclose = () => { const r = d.returnValue === 'sim' ? d.querySelector('input').value.trim() : null; d.remove(); ok(r); };
+    document.body.appendChild(d); d.showModal(); d.querySelector('input').select();
+  });
+}
 function baixar(nome, conteudo, tipo = 'text/csv;charset=utf-8') {
   const blob = new Blob([conteudo], { type: tipo });
   if (NATIVO) { compartilharNativo(nome, blob).catch(e => { if (!/cancel/i.test(e?.message || '')) avisar('Não foi possível salvar: ' + (e?.message || e), 'erro'); }); return; }

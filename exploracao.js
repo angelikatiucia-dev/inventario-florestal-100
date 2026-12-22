@@ -166,7 +166,7 @@ function exMostrarCartao(el, id, depois) {
   b('#exa-mapa').onclick = () => { const r = calcular(a); if (!r.calc) return avisar('Árvore sem posição.', 'erro'); if (!S.mapa) return avisar('Carregue o mapa do projeto na aba Mapa.', 'erro'); MAPA.seguir = false; MAPA.vista = { ...(MAPA.vista || {}), E: r.calc.E, N: r.calc.N, mpp: 0.6 }; S.mapaSel = id; mostrarAba('mapa'); };
   if (b('#exa-desfazer')) b('#exa-desfazer').onclick = async () => {
     const s = exSit()[id], ult = [...(s?.eventos || [])].reverse().find(x => !x.anulado); if (!ult) return;
-    const motivo = prompt('Por que desfazer este registro?'); if (!motivo) return;
+    const motivo = await perguntar('Por que desfazer este registro?'); if (!motivo) return;
     await exAnular('exploracao', ult, motivo); feito('Registro desfeito (fica no histórico).');
   };
 }
@@ -337,11 +337,18 @@ function exVistaRomaneio() {
       <table class="lista"><tr><th>Nº</th><th>Data</th><th>Placa</th><th>Destino</th><th>Toras</th><th>m³</th><th>NF · GF</th><th></th></tr>
       ${lista.map(m => { const v = m.toras.reduce((s, id) => s + (ativas.find(t => t.id === id)?.volume || 0), 0);
         return `<tr class="${m.anulado ? 'inativo' : ''}"><td>${m.numero}</td><td>${new Date(m.data).toLocaleDateString('pt-BR')}</td><td>${esc(m.placa)}</td><td>${esc(m.destino)}</td><td>${m.toras.length}</td><td>${br(v, 2)}</td><td>${esc(m.doc?.nfNumero || '–')} · ${esc(m.doc?.gfNumero || '–')}</td>
-        <td>${m.anulado ? '' : `<button class="link" data-mdoc="${m.id}">GF/NF</button> `}<button class="link" data-mxl="${m.id}">planilha</button> <button class="link" data-mimp="${m.id}">imprimir</button>${m.anulado ? ' (anulado)' : ''}</td></tr>`; }).join('')}</table>
+        <td>${m.anulado ? '' : `<button class="link" data-mdoc="${m.id}">GF/NF</button> `}<button class="link" data-mxl="${m.id}">planilha</button> <button class="link" data-mimp="${m.id}">imprimir</button>${m.anulado ? ' (anulado)' : S.usuario?.papel === 'admin' ? ` <button class="link perigo" data-manular="${m.id}">anular</button>` : ''}</td></tr>`; }).join('')}</table>
       <p class="dica">O romaneio sai pronto para o operador lançar no SISFLORA 2.0. Em "GF/NF" o app monta o rascunho da NFA-e (Sefaz-MT) e da GF1 para conferência; a emissão é feita pelo operador, nos sites oficiais.</p>`);
     $('#ex-corpo').querySelectorAll('[data-mdoc]').forEach(b => b.onclick = () => { EX.doc = b.dataset.mdoc; docTela(EX.doc); });
     $('#exm-novo').onclick = () => { EX.carga = { id: uid(), numero: Math.max(0, ...(S.romaneios || []).map(m => +m.numero || 0)) + 1, clienteId: '', veiculoId: '', placa: '', motorista: '', motoristaCpf: '', destino: '', destinoCcsema: '', destinoMunicipio: '', obs: '', fotosCarga: [], toras: [] }; exVistaRomaneio(); };
     $('#ex-corpo').querySelectorAll('[data-mxl]').forEach(b => b.onclick = () => exPlanilhaRomaneio(S.romaneios.find(m => m.id === b.dataset.mxl)));
+    // anular devolve as toras para a esplanada; o romaneio fica no histórico com quem anulou e o motivo
+    $('#ex-corpo').querySelectorAll('[data-manular]').forEach(b => b.onclick = async () => {
+      const m = S.romaneios.find(x => x.id === b.dataset.manular), doc = [m.doc?.nfNumero && `NF ${m.doc.nfNumero}`, m.doc?.gfNumero && `GF ${m.doc.gfNumero}`].filter(Boolean).join(' e ');
+      const motivo = await perguntar(`${doc ? `Atenção: este romaneio tem ${doc}. Anular aqui não cancela nada na Sefaz nem no SISFLORA. ` : ''}Anular o romaneio ${m.numero}. As toras voltam para a esplanada. Motivo:`);
+      if (!motivo) return;
+      await exAnular('romaneios', m, motivo); avisar(`Romaneio ${m.numero} anulado.`); exVistaRomaneio();
+    });
     $('#ex-corpo').querySelectorAll('[data-mimp]').forEach(b => b.onclick = () => exImprimirRomaneio(S.romaneios.find(m => m.id === b.dataset.mimp)));
     return;
   }
@@ -429,7 +436,7 @@ function exLinhasSisflora() {
   const P = exP();
   return EXP.linhasSisflora(exArvores(), exSit(), (S.toras || []).filter(t => !t.anulado), exCarregadas(), P, especie, t => EXP.patio(P, t.patio)?.nome || '');
 }
-const exCodSis = t => `${exP().codigoSisflora ? exP().codigoSisflora + '.' : ''}${t.plaqueta}${t.secao}`;
+const exCodSis = t => EXP.codToraSis(exP(), t, (S.toras || []).filter(x => !x.anulado));
 function exPlanilhaSisflora() {
   if (!exP().codigoSisflora) avisar('Sem o prefixo do código do SISFLORA (Configurar): o código sai só com a plaqueta.', 'erro');
   baixar(nomeArq('ExportArvores_SISFLORA') + '.xlsx', xlsx([{ nome: EXP.SIS_ABA, linhas: [EXP.SIS_CAB, ...exLinhasSisflora()] }]));
@@ -459,7 +466,7 @@ function exImprimirRomaneio(m) {
   Destino ${esc(m.destino)} · CNPJ/CPF ${esc(m.cliente?.doc || '')} · IE ${esc(m.cliente?.ie || '')} · CC-SEMA ${esc(m.destinoCcsema)} · ${esc(m.destinoMunicipio)}${m.cliente?.uf ? '/' + esc(m.cliente.uf) : ''}<br>
   Veículo ${esc(m.placa)}${m.veiculo?.placa2 ? ' + ' + esc(m.veiculo.placa2) : ''} · ${esc(m.veiculo?.tipo || '')} · Motorista ${esc(m.motorista)} CPF ${esc(m.motoristaCpf || '')}<br>Toras ${toras.length} · Volume ${br(vol, 4)} m³ · Romaneador ${esc(m.nome || m.login)}</p>
   <table><tr>${['Etiq.', 'Tora', 'Árvore', 'Espécie', 'D1', 'D2', 'D3', 'D4', 'C. flor.', 'C. com.', 'm³', 'Esplanada'].map(h => `<th>${h}</th>`).join('')}</tr>
-  ${linhas.map(l => `<tr><td>${l[0]}</td><td>${esc(l[1])}</td><td>${l[2]}</td><td>${esc(l[8])}</td><td>${l[9]}</td><td>${l[10]}</td><td>${l[11]}</td><td>${l[12]}</td><td>${l[13]}</td><td>${l[14]}</td><td>${br(l[15], 4)}</td><td>${esc(l[16])}</td></tr>`).join('')}</table>
+  ${linhas.map(l => `<tr><td>${l[0]}</td><td>${esc(l[1])}</td><td>${l[2]}</td><td>${esc(l[8])}</td><td>${l[9]}</td><td>${l[10]}</td><td>${l[11]}</td><td>${l[12]}</td><td>${l[13]}</td><td>${l[14]}</td><td>${br(l[17], 4)}</td><td>${esc(l[18])}</td></tr>`).join('')}</table>
   ${(m.fotosCarga || []).map(f => `<img src="${f.img}" style="width:48%;margin:8px 1% 0 0">`).join('')}
   <p style="margin-top:40px">______________________________ Romaneador &nbsp;&nbsp;&nbsp; ______________________________ Motorista</p></html>`;
   exImprimirHtml(html, nomeArq('Romaneio_' + String(m.numero).padStart(4, '0')) + '.html');
@@ -627,7 +634,7 @@ function exVistaMonitor() {
   $('#exm-anular').onclick = async () => {
     const p = $('#exm-plaq').value, ts = S.toras.filter(t => !t.anulado && String(t.plaqueta) === p); if (!ts.length) return avisar('Nenhuma tora ativa nessa plaqueta.', 'erro');
     if (ts.some(t => exCarregadas().has(t.id))) return avisar('Há toras desta árvore em romaneio. Anule o romaneio primeiro.', 'erro');
-    const motivo = prompt(`Anular ${ts.length} toras da plaqueta ${p}. Motivo:`); if (!motivo) return;
+    const motivo = await perguntar(`Anular ${ts.length} toras da plaqueta ${p}. Motivo:`); if (!motivo) return;
     for (const t of ts) await exAnular('toras', t, motivo); avisar('Toras anuladas.'); exVistaMonitor();
   };
   if (typeof monTela === 'function') monTela($('#mon-sat'));

@@ -193,7 +193,7 @@ function ligarUsuarios() {
     baixar(nomeArq('Usuarios') + '.txt', JSON.stringify({ tipo: 'inventario100-usuarios', data: new Date().toISOString(), usuarios }), 'text/plain');
   });
   document.querySelectorAll('[data-usenha]').forEach(b => b.onclick = tenta(async () => {
-    const login = b.dataset.usenha, nova = prompt(`Nova senha para ${login} (mínimo 6 caracteres):`);
+    const login = b.dataset.usenha, nova = await perguntar(`Nova senha para ${login} (mínimo 6 caracteres):`);
     if (nova == null) return; await AUTH.trocarSenha(login, nova); avisar('Senha trocada.');
   }));
   document.querySelectorAll('[data-upapel]').forEach(b => b.onclick = tenta(async () => {
