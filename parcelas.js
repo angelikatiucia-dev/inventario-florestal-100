@@ -75,6 +75,24 @@ function estatisticaProjeto() {
   return estatisticaAmostral(vols, areaP, +P.areaPlano, +P.erroMax || 10, +P.fatorSt || 1.3);
 }
 
+// Posição da árvore da parcela, igual à coleta: X ao longo da linha início → fim, Y para o lado (direita ou esquerda, como nas faixas).
+// Sem X e Y, ou sem início e fim marcados, vale a coordenada do GPS gravada na árvore.
+function eixoParcela(p) {
+  if (!p?.ini || !p.fim) return null;
+  const z = +S.projeto.zonaUtm, a = CALC.geoParaUtm(p.ini.lat, p.ini.lon, z), b = CALC.geoParaUtm(p.fim.lat, p.fim.lon, z);
+  if (CALC.distancia(a, b) < 5) return null;
+  return { e0: a.E, n0: a.N, azimute: (Math.atan2(b.E - a.E, b.N - a.N) * 180 / Math.PI + 360) % 360 };
+}
+function posicaoAmostra(a, p) {
+  const z = +S.projeto.zonaUtm, eixo = a.x != null && a.y != null ? eixoParcela(p) : null;
+  const gps = a.gpsLat != null ? CALC.geoParaUtm(a.gpsLat, a.gpsLon, z) : null;
+  const calc = eixo ? CALC.posicaoNaFaixa(eixo, a.x, a.y, +S.projeto.ladoY || 1) : null;
+  const pos = calc || gps; if (!pos) return null;
+  return { E: pos.E, N: pos.N, origem: calc ? 'X e Y' : 'GPS', geo: calc ? CALC.utmParaGeo(calc.E, calc.N, z, S.projeto.sul) : { lat: a.gpsLat, lon: a.gpsLon }, distGps: calc && gps ? CALC.distancia(calc, gps) : null };
+}
+// árvores da medição atual de cada parcela, com a posição
+const amostrasNoMapa = () => { const ps = Object.fromEntries(S.parcelas.map(p => [p.id, p])); return S.amostras.filter(a => ps[a.parcelaId] && (a.medicao || 1) === (ps[a.parcelaId].medicaoAtual || 1)).map(a => ({ a, p: ps[a.parcelaId], pos: posicaoAmostra(a, ps[a.parcelaId]) })).filter(x => x.pos); };
+
 // ---------- tela ----------
 function telaParcelas() {
   const P = S.projeto, el = $('#aba-parcelas');
@@ -165,31 +183,52 @@ function telaParcelaDetalhe(p) {
     <label>Espécie<input id="pa-esp" autocomplete="off" placeholder="código da equipe, nome ou código SEMA (em branco = não identificada)" value="${esc(textoEspecie(ed))}"></label>
     <div class="linha2"><label>CAP (cm)<input id="pa-cap" type="number" inputmode="decimal" value="${ed?.cap ?? ''}"></label>
     <label>Altura (m)<input id="pa-alt" type="number" inputmode="decimal" value="${ed?.altura ?? ''}"></label></div>
+    <div class="linha2"><label>X ao longo da parcela (m)<input id="pa-x" type="number" inputmode="decimal" value="${ed?.x ?? ''}"></label>
+    <label>Y lateral (m)<input id="pa-y" type="number" inputmode="decimal" value="${ed?.y ?? ''}"></label></div>
+    <div class="gps" id="pa-gps"></div>
     ${pmfs ? `<div class="rotulo">Sanidade</div><div class="botoes" id="pa-sf">${[[1, 'Sadia'], [2, 'Doente'], [3, 'Muito doente'], [9, 'Morta']].map(([v, t]) => `<button data-v="${v}" class="${(ed?.sf ?? 1) == v ? 'sel' : ''}">${t}</button>`).join('')}</div>` : ''}
     <label>Observação<input id="pa-obs" value="${esc(ed?.obs ?? '')}"></label>
     <div id="pa-res" class="resultado"></div>
     <button class="principal" id="pa-salvar">${ed ? 'Salvar alterações' : 'Salvar árvore na parcela'}</button>
     ${ed ? '<button class="link" id="pa-cancelar">cancelar edição</button>' : ''}
     <h3>Árvores (${r.n})</h3>
-    <table class="lista"><thead><tr><th>Nº</th><th>Espécie</th><th>CAP</th><th>H</th><th>VCC</th><th></th></tr></thead><tbody>
-    ${[...r.arv].sort((a, b) => a.plaqueta - b.plaqueta).map(a => `<tr><td>${a.plaqueta}</td><td>${esc(especie(a.codEsp)?.nome || 'não identificada')}</td><td>${br(a.cap)}</td><td>${br(a.altura)}</td><td>${br(volumeAmostra(a, P).vcc, 4)}</td>
+    <button id="pd-mapa">🗺 Ver a parcela no mapa</button>
+    <table class="lista"><thead><tr><th>Nº</th><th>Espécie</th><th>CAP</th><th>H</th><th>VCC</th><th>X / Y</th><th>GPS</th><th></th></tr></thead><tbody>
+    ${[...r.arv].sort((a, b) => a.plaqueta - b.plaqueta).map(a => `<tr><td>${a.plaqueta}</td><td>${esc(especie(a.codEsp)?.nome || 'não identificada')}</td><td>${br(a.cap)}</td><td>${br(a.altura)}</td><td>${br(volumeAmostra(a, P).vcc, 4)}</td><td>${a.x != null && a.y != null ? `${br(a.x)} / ${br(a.y)}` : '—'}</td><td>${a.gpsLat != null ? '✓' : '—'}</td>
       <td><button class="link" data-edam="${a.id}">editar</button> <button class="link perigo" data-delam="${a.id}">x</button></td></tr>`).join('')}
     </tbody></table>
     ${S.usuario?.papel === 'admin' ? `<button class="perigo" id="pd-apagar">Apagar parcela ${p.numero}</button>` : ''}`;
 
+  // coordenada que vai na árvore: a já gravada (ao editar) ou a do GPS neste momento
+  let novoGps = !(ed && ed.gpsLat != null);
+  const gpsArvore = () => novoGps ? (S.gps ? { gpsLat: S.gps.lat, gpsLon: S.gps.lon, gpsPrec: S.gps.prec } : { gpsLat: ed?.gpsLat ?? null, gpsLon: ed?.gpsLon ?? null, gpsPrec: ed?.gpsPrec ?? null })
+    : { gpsLat: ed.gpsLat, gpsLon: ed.gpsLon, gpsPrec: ed.gpsPrec };
+  if (ed && ed.cap != null && ed.gpsLat == null) novoGps = false;   // árvore antiga sem coordenada: só grava se a pessoa pedir
+  const foraXY = (x, y) => x != null && (x < 0 || x > p.comprimento) ? `X deve ficar entre 0 e ${p.comprimento} m.` : y != null && (y < 0 || y > p.largura) ? `Y deve ficar entre 0 e ${p.largura} m.` : '';
   const atual = () => {
     const cap = num($('#pa-cap').value), alt = num($('#pa-alt').value), msgs = [];
     if (cap != null && cap < P.capMinParcela) msgs.push(`<div class="erro">CAP abaixo do mínimo de inclusão (${br(P.capMinParcela, 1)} cm = DAP ${br(P.capMinParcela / Math.PI, 0)} cm).</div>`);
     if (cap != null && cap > P.capMax) msgs.push(`<div class="alerta">CAP acima de ${P.capMax} cm. Confira.</div>`);
     if (alt != null && (alt < 2 || alt > 40)) msgs.push('<div class="alerta">Altura fora de 2 a 40 m. Confira.</div>');
+    const x = num($('#pa-x').value), y = num($('#pa-y').value), pos = posicaoAmostra({ x, y, ...gpsArvore() }, p);
+    if (foraXY(x, y)) msgs.push(`<div class="erro">${foraXY(x, y)}</div>`);
+    else if (pos?.distGps > P.gpsTol) msgs.push(`<div class="alerta">GPS a ${br(pos.distGps, 0)} m da posição calculada por X e Y (tolerância ${P.gpsTol} m). Confira.</div>`);
+    if (x != null && !eixoParcela(p)) msgs.push('<div class="alerta">Marque o início e o fim da parcela no GPS para o mapa usar X e Y. Até lá, a árvore aparece na coordenada do GPS.</div>');
     const v = cap && alt ? volumeAmostra({ cap, altura: alt }, P) : null;
     $('#pa-res').innerHTML = (v ? `<div class="calc">DAP ${br(v.dap, 1)} cm · VCC ${br(v.vcc, 4)} m³ · VSC ${br(v.vsc, 4)} m³</div>` : '') + msgs.join('');
   };
-  ['#pa-cap', '#pa-alt'].forEach(s => $(s).oninput = atual); atual();
+  ['#pa-cap', '#pa-alt', '#pa-x', '#pa-y'].forEach(s => $(s).oninput = atual); atual();
   ligarBuscaEspecie($('#pa-esp'));
   if ($('#pa-sf')) $('#pa-sf').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; document.querySelectorAll('#pa-sf button').forEach(x => x.classList.toggle('sel', x === b)); };
   $('#pd-voltar').onclick = () => { S.parcelaAtual = null; S.amostraEditando = null; telaParcelas(); };
-  const mostrarGpsP = () => { const g = $('#pd-gps'); if (g) g.textContent = S.gps ? `GPS: ±${Math.round(S.gps.prec)} m` : 'Aguardando GPS…'; };
+  const mostrarGpsP = () => {
+    const g = $('#pd-gps'); if (g) g.textContent = S.gps ? `GPS: ±${Math.round(S.gps.prec)} m` : 'Aguardando GPS…';
+    const h = $('#pa-gps'); if (!h) return; const c = gpsArvore(), txt = c.gpsLat != null ? `${c.gpsLat.toFixed(6)}, ${c.gpsLon.toFixed(6)} · ±${Math.round(c.gpsPrec)} m` : '';
+    h.innerHTML = ed && !novoGps ? `Coordenada gravada: ${txt || 'nenhuma'} <button class="link" id="pa-regps">Usar o GPS de agora</button>` : txt ? `Coordenada da árvore: ${txt}` : '<span class="alerta">Coordenada da árvore: buscando GPS…</span>';
+    if ($('#pa-regps')) $('#pa-regps').onclick = () => { if (!S.gps) return avisar('Sem sinal de GPS ainda.', 'erro'); novoGps = true; mostrarGpsP(); };
+    atual();
+  };
+  $('#pd-mapa').onclick = () => verParcelaNoMapa(p);
   mostrarGpsP(); S.aoAtualizarGps = mostrarGpsP;
   const marcar = campo => async () => {
     if (!S.gps) return avisar('Sem sinal de GPS ainda.', 'erro');
@@ -216,9 +255,14 @@ function telaParcelaDetalhe(p) {
     if (!cap || !altura) return avisar('Informe CAP e altura.', 'erro');
     if (cap < P.capMinParcela) return avisar(`CAP abaixo do mínimo de inclusão (${br(P.capMinParcela, 1)} cm).`, 'erro');
     if (codEsp && !especie(codEsp)) return avisar('Espécie não encontrada na lista da equipe nem na tabela da SEMA.', 'erro');
+    const x = num($('#pa-x').value), y = num($('#pa-y').value), gps = gpsArvore();
+    if (foraXY(x, y)) return avisar(foraXY(x, y), 'erro');
+    // árvore gravada antes de existir X e Y pode ser corrigida sem eles
+    if ((x == null || y == null) && !(ed && ed.cap != null && ed.x == null)) return avisar('Informe X e Y da árvore na parcela.', 'erro');
+    if (gps.gpsLat == null && !(ed && ed.cap != null) && $('#pa-salvar').dataset.semgps !== '1') { $('#pa-salvar').dataset.semgps = '1'; $('#pa-salvar').textContent = 'Sem GPS: toque de novo para salvar só com X e Y'; return; }
     const sfb = document.querySelector('#pa-sf button.sel');
     const a = { ...(ed || { id: uid(), parcelaId: p.id, medicao: med, criadoEm: new Date().toISOString(), coletor: S.usuario?.login }),
-      plaqueta, ...esp, cap, altura, obs: $('#pa-obs').value, sf: sfb ? +sfb.dataset.v : null,
+      plaqueta, ...esp, x, y, ...gps, cap, altura, obs: $('#pa-obs').value, sf: sfb ? +sfb.dataset.v : null,
       plaquetaIf: $('#pa-plaqif') ? num($('#pa-plaqif').value) : null, sub: $('#pa-sub') ? num($('#pa-sub').value) : null, alteradoEm: new Date().toISOString() };
     if (codEsp && !CAMPO.numero(codEsp) && !S.projeto.especies.find(e => String(e.cod) === codEsp)) { S.projeto.especies.push(especie(codEsp)); await salvarProjeto(); }
     await DB.salvar('amostras', a);
@@ -241,6 +285,17 @@ function telaParcelaDetalhe(p) {
 }
 
 // ---------- exportação ----------
+function exportarAmostrasXY() {
+  if (!S.amostras.length) return avisar('Nenhuma árvore de parcela cadastrada.', 'erro');
+  const ps = Object.fromEntries(S.parcelas.map(p => [p.id, p])), c7 = v => v == null ? '' : +v.toFixed(7), c2 = v => v == null ? '' : +v.toFixed(2);
+  const linhas = S.amostras.filter(a => ps[a.parcelaId]).sort((a, b) => ps[a.parcelaId].numero - ps[b.parcelaId].numero || (a.medicao || 1) - (b.medicao || 1) || a.plaqueta - b.plaqueta).map(a => {
+    const p = ps[a.parcelaId], e = especie(a.codEsp), q = posicaoAmostra(a, p), v = a.cap && a.altura ? volumeAmostra(a, S.projeto) : {};
+    return [p.numero, a.medicao || 1, a.plaqueta, a.codCampo ?? '', e?.codSema ? +e.codSema || e.codSema : '', e?.nome || 'Não identificada', e?.cientifico || '', a.cap ?? '', c2(v.dap), a.altura ?? '', a.x ?? '', a.y ?? '',
+      c2(q?.E), c2(q?.N), c7(q?.geo.lat), c7(q?.geo.lon), q?.origem || '', c7(a.gpsLat), c7(a.gpsLon), a.gpsPrec ?? '', a.obs || ''];
+  });
+  baixar(nomeArq('Arvores_Parcelas_XY') + '.xlsx', xlsx([{ nome: 'ARVORES', linhas: [['PARCELA', 'MEDICAO', 'ARVORE', 'COD_CAMPO', 'COD_SEMA', 'NOME_POPULAR', 'NOME_CIENTIFICO', 'CAP', 'DAP', 'ALTURA', 'X', 'Y', 'UTM_E', 'UTM_N', 'LATITUDE', 'LONGITUDE', 'POSICAO_POR', 'GPS_LAT', 'GPS_LON', 'GPS_PRECISAO', 'OBS'], ...linhas] }]));
+}
+
 // Planilha no modelo SIMLAM (abas COORDENADAS e AMOSTRAS), igual à PARCELA PERMANENTE.xlsx aprovada.
 function xlsx(abas) {
   const xmlEsc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

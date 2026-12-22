@@ -178,17 +178,19 @@ function exportarKmz() {
   const geo = ([E, N]) => { const g = CALC.utmParaGeo(E, N, z, P.sul); return `${g.lon.toFixed(7)},${g.lat.toFixed(7)},0`; };
   const estilos = `<Style id="trilha"><LineStyle><color>ff00ffff</color><width>3</width></LineStyle></Style>
     ${CATEGORIAS.map(c => `<Style id="c${c.tipo}"><IconStyle><color>${{ 1: 'ff3b30ff', 6: 'ff59c734', 3: 'ff00ccff', 2: 'ffde52af' }[c.tipo]}</color><scale>0.6</scale><Icon><href>http://maps.google.com/mapfiles/kml/shapes/placemark_circle.png</href></Icon></IconStyle></Style>`).join('')}
+    <Style id="amostra"><IconStyle><color>ffbec700</color><scale>0.6</scale><Icon><href>http://maps.google.com/mapfiles/kml/shapes/placemark_square.png</href></Icon></IconStyle></Style>
     <Style id="foto"><IconStyle><color>ff952dff</color><Icon><href>http://maps.google.com/mapfiles/kml/shapes/camera.png</href></Icon></IconStyle></Style>
     <Style id="faixa"><LineStyle><color>ffffffff</color><width>1</width></LineStyle></Style>`;
   const trilhas = S.trilhas.filter(t => t.pontos.length > 1).map(t => `<Placemark><name>${esc(t.nome)}</name><description>${esc(t.equipe || '')} · ${br(comprimentoTrilha(t) / 1000, 2)} km</description><styleUrl>#trilha</styleUrl>
     <LineString><tessellate>1</tessellate><coordinates>${t.pontos.map(p => `${p[1]},${p[0]},0`).join(' ')}</coordinates></LineString></Placemark>`).join('\n');
   const arvores = [...S.arvores].sort((a, b) => a.plaqueta - b.plaqueta).map(a => { const r = calcular(a); if (!r.geo) return '';
     return `<Placemark><name>${a.plaqueta}</name><styleUrl>#c${categoria(a.categoria)?.tipo}</styleUrl><description>${esc(a.pendenteId ? 'A confirmar' : especie(a.codEsp)?.nome)} | ${a.categoria} | CAP ${a.cap} | H ${a.altura}</description><Point><coordinates>${r.geo.lon.toFixed(7)},${r.geo.lat.toFixed(7)},0</coordinates></Point></Placemark>`; }).join('\n');
+  const amostras = amostrasNoMapa().map(({ a, p, pos }) => `<Placemark><name>P${esc(p.numero)}-${esc(a.plaqueta)}</name><styleUrl>#amostra</styleUrl><description>${esc(especie(a.codEsp)?.nome || 'não identificada')} | CAP ${a.cap} | H ${a.altura}${a.x != null && a.y != null ? ` | X ${a.x} Y ${a.y}` : ''}</description><Point><coordinates>${pos.geo.lon.toFixed(7)},${pos.geo.lat.toFixed(7)},0</coordinates></Point></Placemark>`).join('\n');
   const faixas = P.faixas.map(f => { const az = f.azimute * Math.PI / 180, fim = [f.e0 + f.comprimento * Math.sin(az), f.n0 + f.comprimento * Math.cos(az)];
     return `<Placemark><name>Faixa ${f.faixa}</name><styleUrl>#faixa</styleUrl><LineString><coordinates>${geo([f.e0, f.n0])} ${geo(fim)}</coordinates></LineString></Placemark>`; }).join('\n');
   const fotos = S.fotosMapa.map((f, i) => `<Placemark><name>${esc(f.tipo)}</name><styleUrl>#foto</styleUrl><description><![CDATA[<img src="fotos/foto_${i + 1}.jpg" width="480"><br>${esc(f.obs || '')}<br>${new Date(f.data).toLocaleString('pt-BR')} · ${esc(f.equipe || '')}${f.faixa ? ` · UT ${f.ut} faixa ${f.faixa} X ${f.x} Y ${f.y}` : ''}]]></description><Point><coordinates>${f.lon.toFixed(7)},${f.lat.toFixed(7)},0</coordinates></Point></Placemark>`).join('\n');
   const kml = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${esc(P.imovel || 'Inventário')}</name>${estilos}
-    <Folder><name>Trilhas</name>${trilhas}</Folder><Folder><name>Árvores</name>${arvores}</Folder><Folder><name>Faixas</name>${faixas}</Folder><Folder><name>Fotos</name>${fotos}</Folder></Document></kml>`;
+    <Folder><name>Trilhas</name>${trilhas}</Folder><Folder><name>Árvores</name>${arvores}</Folder><Folder><name>Árvores das parcelas</name>${amostras}</Folder><Folder><name>Faixas</name>${faixas}</Folder><Folder><name>Fotos</name>${fotos}</Folder></Document></kml>`;
   const bin = src => Uint8Array.from(atob(src.split(',')[1]), c => c.charCodeAt(0));
   const blob = zipar([{ nome: 'doc.kml', dados: kml }, ...S.fotosMapa.map((f, i) => ({ nome: `fotos/foto_${i + 1}.jpg`, dados: bin(f.img) }))]);
   baixar(nomeArq('Trilhas_Arvores') + '.kmz', blob, 'application/vnd.google-earth.kmz');
@@ -200,7 +202,12 @@ function vistaInicial() {
   if (m?.imagem) { xs.push(m.imagem.x0, m.imagem.x0 + m.imagem.w * m.imagem.px); ys.push(m.imagem.y0, m.imagem.y0 - m.imagem.h * m.imagem.px); }
   const foco = m?.camadas.find(c => c.id === 'upa') || m?.camadas[0];
   if (foco) { xs = []; ys = []; foco.feicoes.forEach(f => f.partes.forEach(p => p.forEach(([x, y]) => { xs.push(x); ys.push(y); }))); }
-  if (!xs.length) return { E: 0, N: 0, mpp: 10 };
+  if (!xs.length) {   // sem pacote de mapa: enquadra o que já foi coletado, ou a posição do GPS
+    const z = +S.projeto.zonaUtm, pts = [...S.arvores.map(a => calcular(a).calc), ...amostrasNoMapa().map(x => x.pos)].filter(Boolean);
+    if (!pts.length && S.gps) pts.push(CALC.geoParaUtm(S.gps.lat, S.gps.lon, z));
+    if (!pts.length) return { E: 0, N: 0, mpp: 1 };
+    for (const p of pts) { xs.push(p.E - 30, p.E + 30); ys.push(p.N - 30, p.N + 30); }
+  }
   const c = MAPA.canvas, w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
   return { E: (Math.max(...xs) + Math.min(...xs)) / 2, N: (Math.max(...ys) + Math.min(...ys)) / 2, mpp: Math.max(w / c.clientWidth, h / c.clientHeight) * 1.1 };
 }
@@ -248,12 +255,23 @@ function desenhar() {
     if (S.mapaSel === a.id) { g.strokeStyle = '#00e5ff'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, 10, 0, 7); g.stroke(); }
     if (v.mpp < 0.8) { g.fillStyle = '#fff'; g.font = '11px system-ui'; g.fillText(a.plaqueta, x + 6, y + 4); }
   }
-  // parcelas medidas em campo (início → fim)
+  // parcelas medidas em campo: a linha início → fim e a largura para o lado do Y
   if (!S.camadasOcultas?.parcelasCampo) for (const p of S.parcelas || []) {
     if (!p.ini) continue;
     const a = CALC.geoParaUtm(p.ini.lat, p.ini.lon, +S.projeto.zonaUtm), b = p.fim ? CALC.geoParaUtm(p.fim.lat, p.fim.lon, +S.projeto.zonaUtm) : a;
-    g.strokeStyle = '#ff9800'; g.lineWidth = Math.max(3, p.largura / v.mpp); caminho([[a.E, a.N], [b.E, b.N]]); g.stroke();
+    const eixo = eixoParcela(p), canto = (x, y) => { const q = CALC.posicaoNaFaixa(eixo, x, y, +S.projeto.ladoY || 1); return [q.E, q.N]; };
+    g.strokeStyle = '#ff9800'; g.lineWidth = 2;
+    if (eixo) { const comp = CALC.distancia(a, b); caminho([canto(0, 0), canto(comp, 0), canto(comp, p.largura), canto(0, p.largura)], true); g.fillStyle = 'rgba(255,152,0,.22)'; g.fill(); g.stroke(); }
+    else { g.beginPath(); g.arc(tx(a.E), ty(a.N), 6, 0, 7); g.stroke(); }
     g.fillStyle = '#ff9800'; g.font = 'bold 13px system-ui'; g.fillText('P' + p.numero, tx(a.E) + 6, ty(a.N) - 6);
+  }
+  // árvores das parcelas (quadrado; o inventário é círculo)
+  MAPA.pontosAm = [];
+  if (!S.camadasOcultas?.amostras) for (const { a, pos } of amostrasNoMapa()) {
+    const x = tx(pos.E), y = ty(pos.N), t = v.mpp < 2 ? 5 : 3; MAPA.pontosAm.push([x, y, a.id]);
+    g.fillStyle = a.sf === 9 ? '#8e8e93' : '#00c7be'; g.fillRect(x - t, y - t, 2 * t, 2 * t); g.strokeStyle = '#fff'; g.lineWidth = 1; g.strokeRect(x - t, y - t, 2 * t, 2 * t);
+    if (S.mapaSelAm === a.id) { g.strokeStyle = '#00e5ff'; g.lineWidth = 3; g.strokeRect(x - 10, y - 10, 20, 20); }
+    if (v.mpp < 0.3) { g.fillStyle = '#fff'; g.font = '11px system-ui'; g.fillText(a.plaqueta, x + 8, y + 4); }
   }
   // fotos
   if (!S.camadasOcultas?.fotos) for (const f of S.fotosMapa) {
@@ -304,12 +322,9 @@ function aoMudarGps() {
 // ---------- tela ----------
 function telaMapa() {
   const el = $('#aba-mapa');
-  if (!S.mapa) {
-    el.innerHTML = `<p>Nenhum mapa carregado neste aparelho.</p><p class="dica">Carregue o pacote de mapa do projeto (arquivo .json gerado no escritório com a imagem, limites e faixas).</p>
-      <input type="file" id="m-pacote">`;
-    $('#m-pacote').onchange = importarPacoteMapa; return;
-  }
+  // sem o pacote de mapa, a tela funciona do mesmo jeito, só sem a imagem e os limites
   el.innerHTML = `
+    ${S.mapa ? '' : `<div class="aviso">Sem a imagem do projeto neste aparelho. As árvores coletadas aparecem mesmo assim. Para ver imagem, limites e faixas, carregue o pacote de mapa: <input type="file" id="m-pacote"></div>`}
     <div class="mapa-barra">
       <button id="m-trilha" class="${TRILHA.ativa ? 'gravando' : ''}">${TRILHA.ativa ? '■ Parar trilha' : '● Gravar trilha'}</button>
       <button id="m-seguir" class="${MAPA.seguir ? 'sel' : ''}">◎ Seguir</button>
@@ -318,6 +333,7 @@ function telaMapa() {
     <div id="m-nav" class="m-nav" hidden></div>
     <div class="mapa-caixa"><canvas id="m-canvas"></canvas></div>
     <div id="m-info" class="calc"></div>
+    <p class="dica">${S.arvores.length} árvores do inventário (círculo) · ${amostrasNoMapa().length} árvores das parcelas (quadrado). Toque numa árvore para ver os dados.</p>
     ${S.eventos?.length || S.toras?.length ? `<div class="legenda-explo">${[['inventariada', 'para abater'], ['abatida', 'abatida'], ['arrastada', 'na esplanada'], ['repicada', 'repicada'], ['nao_abatida', 'não abatida']].map(([k, t]) => `<span><i style="background:${CORES_ETAPA[k]}"></i>${t}</span>`).join('')}</div>` : ''}
     <div id="m-arv"></div>
     <div class="linha2 mapa-acoes">
@@ -328,13 +344,14 @@ function telaMapa() {
       <input id="m-obsfoto" placeholder="observação da foto (opcional)"></div>
     <div id="m-fotosel"></div>
     <details class="camadas"><summary>Camadas e trilhas</summary>
-      ${[...(S.mapa.camadas.map(c => [c.id, c.nome])), ['arvores', 'Árvores coletadas'], ['exploracao', 'Situação da exploração'], ['fotos', 'Fotos'], ['parcelasCampo', 'Parcelas medidas'], ['trilhas', 'Trilhas salvas']].map(([id, nome]) =>
+      ${[...((S.mapa?.camadas || []).map(c => [c.id, c.nome])), ['arvores', 'Árvores do inventário'], ['amostras', 'Árvores das parcelas'], ['exploracao', 'Situação da exploração'], ['fotos', 'Fotos'], ['parcelasCampo', 'Parcelas medidas'], ['trilhas', 'Trilhas salvas']].map(([id, nome]) =>
         `<label class="confirma"><input type="checkbox" data-cam="${id}" ${S.camadasOcultas?.[id] ? '' : 'checked'}> ${esc(nome)}</label>`).join('')}
       <p class="dica">${S.trilhas.length} trilhas, ${br(S.trilhas.reduce((s, t) => s + comprimentoTrilha(t), 0) / 1000, 2)} km no total.</p>
       <button class="grande" id="m-kmz">Exportar trilhas e árvores (.kmz)</button>
     </details>`;
   MAPA.canvas = $('#m-canvas'); MAPA.ctx = MAPA.canvas.getContext('2d');
-  if (S.mapa.imagem && (!MAPA.img || MAPA.img.src !== S.mapa.imagem.src)) { MAPA.img = new Image(); MAPA.img.onload = desenhar; MAPA.img.src = S.mapa.imagem.src; }
+  if ($('#m-pacote')) $('#m-pacote').onchange = importarPacoteMapa;
+  if (S.mapa?.imagem && (!MAPA.img || MAPA.img.src !== S.mapa.imagem.src)) { MAPA.img = new Image(); MAPA.img.onload = desenhar; MAPA.img.src = S.mapa.imagem.src; }
   if (!MAPA.vista) MAPA.vista = vistaInicial();
   ligarGestos(MAPA.canvas);
   $('#m-trilha').onclick = () => TRILHA.ativa ? pararTrilha() : iniciarTrilha();
@@ -362,10 +379,29 @@ function telaMapa() {
   };
   requestAnimationFrame(() => { desenhar(); atualizarInfoMapa(); navAtualizar(); if (S.mapaSel && window.exTocarArvoreMapa) window.exTocarArvoreMapa(S.mapaSel); });
 }
+function mostrarAmostraNoMapa(id) {
+  const el = $('#m-arv'), a = S.amostras.find(x => x.id === id), p = a && S.parcelas.find(x => x.id === a.parcelaId); if (!el || !p) return;
+  const q = posicaoAmostra(a, p);
+  el.innerHTML = `<div class="calc"><b>Parcela ${esc(p.numero)} · árvore ${esc(a.plaqueta)}</b> ${esc(especie(a.codEsp)?.nome || 'não identificada')}<br>CAP ${br(a.cap)} · H ${br(a.altura)}${a.x != null && a.y != null ? ` · X ${br(a.x)} · Y ${br(a.y)}` : ''}<br>
+    <small>Posição por ${q.origem}: ${q.geo.lat.toFixed(6)}, ${q.geo.lon.toFixed(6)}</small> <button class="link" id="m-amed">editar</button></div>`;
+  $('#m-amed').onclick = () => { S.parcelaAtual = p.id; S.amostraEditando = a; mostrarAba('parcelas'); scrollTo(0, 0); };
+}
+function verParcelaNoMapa(p) {
+  const pts = amostrasNoMapa().filter(x => x.p.id === p.id).map(x => x.pos), z = +S.projeto.zonaUtm;
+  for (const q of [p.ini, p.fim]) if (q) pts.push(CALC.geoParaUtm(q.lat, q.lon, z));
+  if (!pts.length) return avisar('A parcela ainda não tem coordenada.', 'erro');
+  const xs = pts.map(q => q.E), ys = pts.map(q => q.N), lado = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), 20);
+  MAPA.seguir = false; MAPA.vista = { E: (Math.max(...xs) + Math.min(...xs)) / 2, N: (Math.max(...ys) + Math.min(...ys)) / 2, mpp: lado * 1.3 / 340 };
+  mostrarAba('mapa');
+}
 // toque curto numa árvore: abre a ficha dela (dados do inventário e situação da exploração)
 function tocarNoMapa(x, y) {
   let melhor = null;
   for (const [px, py, id] of MAPA.pontos || []) { const d = Math.hypot(px - x, py - y); if (d < 22 && (!melhor || d < melhor.d)) melhor = { d, id }; }
+  let am = null;
+  for (const [px, py, id] of MAPA.pontosAm || []) { const d = Math.hypot(px - x, py - y); if (d < 22 && (!am || d < am.d)) am = { d, id }; }
+  if (am && (!melhor || am.d < melhor.d)) { S.mapaSel = null; S.mapaSelAm = am.id; mostrarAmostraNoMapa(am.id); desenhar(); return; }
+  S.mapaSelAm = null;
   if (melhor && window.exTocarArvoreMapa) { window.exTocarArvoreMapa(melhor.id); desenhar(); }
 }
 

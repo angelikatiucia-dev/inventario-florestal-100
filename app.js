@@ -235,6 +235,7 @@ function telaColeta() {
       <label>Y lateral (m)<input id="c-y" type="number" inputmode="decimal" value="${a ? a.y ?? '' : ''}"></label>
     </div>
     <div class="gps" id="c-gps"></div>
+    ${S.editando ? `<div class="dica">Coordenada gravada: ${a.gpsLat != null ? `${a.gpsLat.toFixed(6)}, ${a.gpsLon.toFixed(6)} (±${a.gpsPrec} m)` : 'nenhuma'} <button class="link" id="c-regps">Usar o GPS de agora</button></div>` : ''}
     <label>Finalidade<select id="c-fin">${FINALIDADES.map(f => `<option ${a && a.finalidade === f ? 'selected' : ''}>${f}</option>`).join('')}</select></label>
     <label>Observação<input id="c-obs" value="${a ? esc(a.obs) : ''}"></label>
     <div class="rotulo">Fotos da árvore</div>
@@ -262,6 +263,10 @@ function telaColeta() {
   const trocarFotos = fn => { const atual = lerFormulario(); atual.fotos = fn([...(atual.fotos || [])]); if (S.editando) S.editando = atual; else S.rascunho = atual; telaColeta(); };
   $('#c-foto').onchange = async e => { const tipo = $('#c-tipofoto').value, novas = []; for (const f of e.target.files) novas.push({ tipo, img: await reduzirFoto(f) }); trocarFotos(l => l.concat(novas)); };
   document.querySelectorAll('[data-delfotoc]').forEach(b => b.onclick = () => trocarFotos(l => { l.splice(+b.dataset.delfotoc, 1); return l; }));
+  if (S.editando) $('#c-regps').onclick = () => {
+    if (!S.gps) return avisar('Sem sinal de GPS ainda.', 'erro');
+    S.editando = { ...lerFormulario(), gpsLat: S.gps.lat, gpsLon: S.gps.lon, gpsPrec: S.gps.prec }; telaColeta(); avisar('Coordenada trocada. Salve para gravar.');
+  };
   if (S.editando) $('#c-cancelar').onclick = () => { S.editando = null; S.rascunho = null; telaColeta(); };
   $('#c-identificar').onclick = () => {
     S.rascunho = lerFormulario(); S.botanica = { modo: 'coleta', caracteres: S.rascunho.caracteres || {}, fotos: S.rascunho.fotos || [] };
@@ -274,7 +279,8 @@ function lerFormulario() {
   const g = id => $(id).value, selv = grupo => { const b = document.querySelector(`#${grupo} button.sel`); return b ? b.dataset.v : null; };
   const base = S.editando || S.rascunho || { id: uid(), criadoEm: new Date().toISOString() };
   const esp = lerEspecie(g('#c-esp'), base), codEsp = esp.codEsp;
-  const gps = S.editando && !S.gps ? { gpsLat: base.gpsLat, gpsLon: base.gpsLon, gpsPrec: base.gpsPrec }
+  // editar não troca a coordenada gravada no campo (o escritório também edita); para regravar há o botão "Usar o GPS de agora"
+  const gps = S.editando ? { gpsLat: base.gpsLat, gpsLon: base.gpsLon, gpsPrec: base.gpsPrec }
     : S.gps ? { gpsLat: S.gps.lat, gpsLon: S.gps.lon, gpsPrec: S.gps.prec } : { gpsLat: null, gpsLon: null, gpsPrec: null };
   return {
     ...base, upa: num(g('#c-upa')), ut: num(g('#c-ut')), faixa: num(g('#c-faixa')), plaqueta: num(g('#c-plaqueta')),
@@ -628,6 +634,7 @@ function telaExportar() {
     <button class="grande" id="x-diag">Diagnóstico: porta-sementes e densidade por espécie (.xlsx)</button>
     <button class="grande" id="x-prim">Planilha primitiva (.xlsx)</button>
     <button class="grande" id="x-parc">${S.projeto.tipoProjeto === 'PMFS' ? 'Parcelas permanentes' : 'Parcelas amostrais'} — planilha SIMLAM (.xlsx)</button>
+    <button class="grande" id="x-parcxy">Árvores das parcelas com X, Y e coordenada (.xlsx)</button>
     ${S.projeto.tipoProjeto === 'PEF' ? '<button class="grande" id="x-estat">Relatório estatístico do inventário amostral (.xlsx)</button>' : ''}
     <h3>Juntar dados das equipes</h3>
     <p class="dica">No fim do dia, cada celular exporta o backup e manda para o escritório (WhatsApp, e-mail ou cabo). No escritório, importe os backups de todas as equipes aqui.</p>
@@ -638,7 +645,7 @@ function telaExportar() {
     <button class="perigo" id="x-limpar">Apagar todas as árvores deste aparelho</button>` : ''}`;
   $('#x-inv').onclick = exportarArquivoInventario; $('#x-ficha').onclick = exportarFicha; $('#x-kml').onclick = exportarKml;
   $('#x-resumo').onclick = exportarResumoUt; $('#x-cub').onclick = exportarCubagem; $('#x-kmz').onclick = exportarKmz; $('#x-backup').onclick = exportarBackup;
-  $('#x-parc').onclick = exportarParcelasSimlam; $('#x-shape').onclick = exportarShapeSema; $('#x-diag').onclick = exportarDiagnostico; $('#x-prim').onclick = exportarPrimitiva; if ($('#x-estat')) $('#x-estat').onclick = exportarEstatistica;
+  $('#x-parc').onclick = () => exportarParcelasSimlam(); $('#x-parcxy').onclick = exportarAmostrasXY; $('#x-shape').onclick = exportarShapeSema; $('#x-diag').onclick = exportarDiagnostico; $('#x-prim').onclick = exportarPrimitiva; if ($('#x-estat')) $('#x-estat').onclick = exportarEstatistica;
   $('#x-importar').onchange = async e => { try { avisar(await importarBackup(e.target, $('#x-subst').checked)); telaExportar(); } catch (err) { avisar(err.message, 'erro'); } };
   if ($('#x-limpar')) $('#x-limpar').onclick = async ev => {
     if (!S.confirmaLimpar) { S.confirmaLimpar = true; ev.target.textContent = 'Toque de novo para confirmar (faça o backup antes!)'; return; }

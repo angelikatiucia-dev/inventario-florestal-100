@@ -46,6 +46,7 @@ Na aba **Projeto** escolha **PMFS** ou **PEF** e informe a área (AMF no PMFS, �
 **PMFS: parcelas permanentes (TR 02, item 4)**
 - 1 parcela a cada 200 ha de AMF (mínimo 1). O app mostra quantas faltam.
 - 10 × 250 m (ou 50 × 50 m), área mínima de 0,25 ha. Inclusão a partir de DAP ≥ 10 cm (CAP 31,4), configurável.
+- Cada árvore da parcela tem X (ao longo da linha início → fim), Y (para o lado, como nas faixas) e a coordenada do GPS, e aparece no mapa ao ser salva. Editar uma árvore não troca a coordenada gravada.
 - GPS de início e fim da parcela. Cada árvore tem número próprio na parcela e, se tiver, a plaqueta do IF 100%.
 - Medições: 1ª antes da exploração, 2ª logo após, 3ª três anos depois e depois a cada 5 anos. "+ Nova medição" copia as árvores vivas para remedir.
 
