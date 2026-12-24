@@ -170,7 +170,33 @@ const REMED = (() => {
   function copias(amostras, p, n, agora) {
     const ant = Math.max(0, ...(p.medicoes || []).map(m => m.n).filter(k => k < n)), ids = new Set(amostras.map(a => a.id)), ja = new Set(daMedicao(amostras, p, n).map(a => a.origem).filter(Boolean));
     return daMedicao(amostras, p, ant || n - 1).filter(a => !saiu(a) && !ja.has(a.id) && !ids.has(idNaMedicao(a.id, n)))
-      .map(({ saida, ingresso, alteradoEm, ...a }) => ({ ...a, id: idNaMedicao(a.id, n), medicao: n, cap: null, altura: null, sf: 1, obs: '', origem: a.id, criadoEm: agora }));
+      .map(({ saida, ingresso, alteradoEm, ficha, corrigidaEm, incluida, pela1a, ...a }) => ({ ...a, id: idNaMedicao(a.id, n), medicao: n, cap: null, altura: null, sf: 1, obs: '', origem: a.id, criadoEm: agora, ...(saida === 'naoachada' && a.cap != null ? { saida, pela1a: true } : {}) }));
+  }
+
+  // ---------- correção da 1ª medição ----------
+  // O que a árvore é (número, espécie, posição) vale para todas as medições; CAP, altura e situação são de cada uma.
+  const ESPECIE = ['codEsp', 'codCampo', 'nomeFicha', 'especieFixa', 'especieConferida'], IDENT = [['plaqueta'], ESPECIE, ['x', 'y'], ['plaquetaIf']];
+  const chaveEsp = a => a.codCampo ? 'C' + a.codCampo : a.codEsp ? String(a.codEsp) : limpo(a.nomeFicha);   // o vínculo com a SEMA pode mudar o codEsp sem mudar a espécie
+  const mesmo = (a, b, ks) => ks === ESPECIE ? chaveEsp(a) === chaveEsp(b) : ks.every(k => String(a[k] ?? '') === String(b[k] ?? ''));
+  const identidade = a => Object.fromEntries([...IDENT.flat(), 'cap', 'altura'].filter(k => a[k] !== undefined).map(k => [k, a[k]]));
+  // Leva a correção da árvore "a" (que era "antes") para as medições seguintes. Não mexe em medida já lançada nem no que foi corrigido depois lá.
+  // Devolve { salvar: [...], apagar: [ids] }.
+  function refletir(amostras, p, antes, a, agora) {
+    const salvar = new Map(), apagar = [], cadeia = [a.id]; let lista = amostras.map(x => x.id === a.id ? a : x);
+    for (let i = 0; i < cadeia.length; i++) for (const c of lista.filter(x => x.origem === cadeia[i] && !cadeia.includes(x.id))) {
+      cadeia.push(c.id); const n = { ...c };
+      for (const ks of IDENT) if (mesmo(n, antes, ks) && !mesmo(n, a, ks)) for (const k of ks) n[k] = a[k];
+      if (c.origem === a.id && c.cap == null) {
+        if (a.saida === 'naoachada' && pendente(c)) Object.assign(n, { saida: 'naoachada', pela1a: true });
+        else if (a.saida !== 'naoachada' && c.pela1a && c.saida === 'naoachada') Object.assign(n, { saida: null, pela1a: false });
+      }
+      if (saiu(a) && pendente(n)) { apagar.push(c.id); salvar.delete(c.id); }
+      else if (JSON.stringify(n) !== JSON.stringify(c)) salvar.set(c.id, { ...n, alteradoEm: agora });
+    }
+    lista = lista.filter(x => !apagar.includes(x.id)).map(x => salvar.get(x.id) || x);
+    // árvore incluída (ou que voltou a ser viva): entra nas medições já abertas, para medir
+    if (!saiu(a)) for (const m of (p.medicoes || []).filter(m => m.n > (a.medicao || 1))) for (const c of copias(lista, p, m.n, agora)) if (cadeia.includes(c.origem)) { cadeia.push(c.id); salvar.set(c.id, c); lista.push(c); }
+    return { salvar: [...salvar.values()], apagar };
   }
   const anosEntre = (p, m1, m2) => { const d = n => Date.parse((p.medicoes || []).find(m => m.n === n)?.data || ''), t = (d(m2) - d(m1)) / 31557600000; return t > 0 ? t : null; };
 
@@ -201,14 +227,15 @@ const REMED = (() => {
   }
 
   // Backup de outro celular: árvore ainda sem medida nunca apaga a que já foi medida aqui.
-  function mesclarAmostra(local, vem) { return local && !pendente(local) && pendente(vem) ? local : CAMPO.mesclar(local, vem); }
+  // Correção da 1ª medição: vale a mais nova.
+  function mesclarAmostra(local, vem) { return local && ((!pendente(local) && pendente(vem)) || (local.corrigidaEm && !(vem.corrigidaEm >= local.corrigidaEm))) ? local : CAMPO.mesclar(local, vem); }
   function mesclarParcela(local, vem) {
     if (!local) return vem;
     const med = new Map([...(local.medicoes || []), ...(vem.medicoes || [])].map(m => [m.n, m])), novo = ultimaMedicao(vem) > ultimaMedicao(local);
     return { ...vem, ini: vem.ini || local.ini, fim: vem.fim || local.fim, medicoes: [...med.values()].sort((a, b) => a.n - b.n), medicaoAtual: (novo ? vem : local).medicaoAtual || 1 };
   }
 
-  return { numero, lerPlanilha, deTexto, graus, interpretar, especie, palpite, proximoNumero, fase, daMedicao, ultimaMedicao, saiu, pendente, idNaMedicao, anterior, copias, anosEntre, ordenar, proxima, conferir, resumo, mesclarAmostra, mesclarParcela };
+  return { numero, lerPlanilha, deTexto, graus, interpretar, especie, palpite, proximoNumero, fase, daMedicao, ultimaMedicao, saiu, pendente, idNaMedicao, anterior, copias, identidade, refletir, anosEntre, ordenar, proxima, conferir, resumo, mesclarAmostra, mesclarParcela };
 })();
 
 // ---------- ligação com o app ----------
@@ -216,6 +243,18 @@ const SAIDAS = { morta: 'morta', cortada: 'cortada', naoachada: 'não encontrada
 const nomeAmostra = a => especie(a.codEsp)?.nome || a.nomeFicha || 'não identificada';
 const amostrasPorId = () => Object.fromEntries(S.amostras.map(a => [a.id, a]));
 const anteriorDe = a => REMED.anterior(amostrasPorId(), a);
+
+// Grava nas medições seguintes o que mudou numa árvore da 1ª medição.
+async function refletirArvore(p, antes, a) {
+  const r = REMED.refletir(S.amostras, p, antes, a, new Date().toISOString());
+  for (const c of r.salvar) { await DB.salvar('amostras', c); const i = S.amostras.findIndex(x => x.id === c.id); if (i >= 0) S.amostras[i] = c; else S.amostras.push(c); }
+  for (const id of r.apagar) await DB.apagar('amostras', id);
+  if (r.apagar.length) S.amostras = S.amostras.filter(x => !r.apagar.includes(x.id));
+}
+// Depois de importar um backup: as correções da 1ª medição valem também nas árvores que vieram do outro aparelho.
+async function refletirPrimeira() {
+  for (const a of S.amostras.filter(x => x.corrigidaEm)) { const p = S.parcelas.find(x => x.id === a.parcelaId); if (p) await refletirArvore(p, a.ficha || a, a); }
+}
 
 // Abre a medição n da parcela (ou completa a que já existe) com as árvores vivas da anterior.
 async function abrirMedicao(p, n = REMED.ultimaMedicao(p) + 1) {
