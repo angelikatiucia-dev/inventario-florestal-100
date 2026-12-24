@@ -48,5 +48,22 @@ const T = new Function(fs.readFileSync(__dirname + '/../especies.js', 'utf8') + 
   assert.equal(REMED.mesclarAmostra(med, pend), med); assert.equal(REMED.mesclarAmostra(pend, med), med); assert.equal(REMED.mesclarAmostra({ ...pend, saida: 'cortada' }, pend).saida, 'cortada');
   const mp = REMED.mesclarParcela({ id: 'p', ini: 1, medicaoAtual: 2, medicoes: [{ n: 1 }, { n: 2 }] }, { id: 'p', ini: null, medicaoAtual: 1, medicoes: [{ n: 1 }] });
   assert.deepEqual([mp.ini, mp.medicaoAtual, mp.medicoes.length], [1, 2, 2]);
+  // correção da 1ª medição: chega na 2ª sem mexer no que já foi medido
+  const P1 = { id: 'q', medicoes: [{ n: 1 }, { n: 2 }] }, o1 = { id: 'o1', parcelaId: 'q', plaqueta: 1, cap: 50, altura: 9, codEsp: '', nomeFicha: 'Monjolo', x: 1, y: 2, sf: 1, medicao: 1 }, o2 = { ...o1, id: 'o2', plaqueta: 2 };
+  let l = [o1, o2]; l.push(...REMED.copias(l, P1, 2, 't'));
+  const aplica = (antes, a) => { l = l.some(x => x.id === a.id) ? l.map(x => x.id === a.id ? a : x) : [...l, a]; const r = REMED.refletir(l, P1, antes, a, 't2'); l = l.filter(x => !r.apagar.includes(x.id) && !r.salvar.some(s => s.id === x.id)).concat(r.salvar); return r; };
+  const da = id => l.find(x => x.id === id), novo1 = { ...o1, codEsp: 'C36', codCampo: '36', nomeFicha: undefined, cap: 55, corrigidaEm: 'b' };
+  aplica(o1, novo1); assert.deepEqual([da('o1-m2').codEsp, da('o1-m2').cap, da('o1-m2').origem], ['C36', null, 'o1']); assert.equal(da('o2-m2').codEsp, '');
+  // não encontrada na 1ª: não pede de novo na 2ª, guarda a medida antiga e pode voltar atrás
+  aplica(novo1, { ...novo1, saida: 'naoachada' }); assert.equal(da('o1-m2').saida, 'naoachada'); assert.equal(REMED.anterior(Object.fromEntries(l.map(x => [x.id, x])), da('o1-m2')).cap, 55);
+  aplica(da('o1'), novo1); assert(REMED.pendente(da('o1-m2')));
+  // medida e espécie já corrigidas na 2ª ficam como estão
+  l = l.map(x => x.id === 'o2-m2' ? { ...x, cap: 60, codEsp: 'C7', codCampo: '7' } : x);
+  aplica(o2, { ...o2, codEsp: 'C36', codCampo: '36', saida: 'naoachada' }); assert.deepEqual([da('o2-m2').cap, da('o2-m2').codCampo, da('o2-m2').saida], [60, '7', undefined]);
+  // árvore incluída aparece para medir; marcada como morta na 1ª, sai da 2ª
+  const inc = { ...o1, id: 'n3', plaqueta: 3, incluida: true, corrigidaEm: 'b' }; aplica(inc, inc); assert(REMED.pendente(da('n3-m2'))); assert.equal(da('n3-m2').incluida, undefined);
+  aplica(inc, { ...inc, sf: 9, saida: 'morta' }); assert.equal(da('n3-m2'), undefined);
+  // correção do escritório não é desfeita pelo backup antigo do celular; a mais nova vale
+  assert.equal(REMED.mesclarAmostra(novo1, o1), novo1); assert.equal(REMED.mesclarAmostra(novo1, { ...o1, corrigidaEm: 'c' }).corrigidaEm, 'c');
   console.log('remedicao ok');
 })().catch(e => { console.error(e); process.exit(1); });

@@ -168,8 +168,10 @@ function telaParcelaDetalhe(p) {
   const prox = REMED.proximoNumero(todas);   // número de árvore morta ou cortada não volta a ser usado
   const ed = S.amostraEditando;
   // da 2ª medição em diante: as árvores da anterior já estão na lista e só recebem a medida nova
+  // 1ª medição que veio da ficha (ou que já tem a 2ª aberta): dá para corrigir, incluir a árvore que faltou e marcar a não encontrada
+  const primeira = pmfs && med === 1 && (REMED.ultimaMedicao(p) > 1 || todas.some(a => a.daFicha));
   const rem = pmfs && med > 1, remed = !!(ed && ed.origem), porId = rem || remed ? amostrasPorId() : {}, ant = remed ? REMED.anterior(porId, ed) : null;
-  const rs = rem ? REMED.resumo(S.amostras, p, med) : null, semForm = rem && !ed && !S.ingresso, anos = ant ? REMED.anosEntre(p, ant.medicao || 1, med) : null;
+  const rs = rem ? REMED.resumo(S.amostras, p, med) : null, semForm = (rem || primeira) && !ed && !S.ingresso, anos = ant ? REMED.anosEntre(p, ant.medicao || 1, med) : null;
   const opcoesEsp = S.projeto.especies.map(e => `<option value="${esc(rotuloEsp(e))}">`).join('');
   const pt = q => q ? `${gmsSimlam(q.lat, 'lat')} ${gmsSimlam(q.lon, 'lon')} <small>${q.prec == null ? 'da ficha' : `±${Math.round(q.prec)} m`}</small>` : '<i>não marcado</i>';
   const txtSalvar = remed ? (r.arv.some(a => REMED.pendente(a) && a.id !== ed.id) ? 'Salvar e ir para a próxima' : 'Salvar') : ed ? 'Salvar alterações' : 'Salvar árvore na parcela';
@@ -189,32 +191,37 @@ function telaParcelaDetalhe(p) {
     ${rem ? `<h3>${med}ª medição</h3>
       <div class="cartoes"><div><b>${rs.anteriores - rs.faltam} de ${rs.anteriores}</b>árvores remedidas</div><div><b>${rs.ingressos}</b>árvores novas</div><div><b>${rs.mortas + rs.cortadas + rs.naoAchadas}</b>mortas, cortadas ou não encontradas</div></div>
       ${ed || S.ingresso ? '' : `${rs.faltam ? `<button class="principal" id="pd-proxima">${rs.faltam === rs.anteriores ? 'Começar a remedir' : `Continuar a remedir (faltam ${rs.faltam})`}</button>` : `<div class="aviso">Todas as árvores da medição anterior já foram conferidas.</div>`}
-      <button class="grande" id="pd-ingresso">+ Árvore nova (ingresso)</button>`}
+      <button class="grande" id="pd-ingresso">+ Árvore nova (ingresso)</button>
+      <button class="grande" id="pd-corrigir">✎ Corrigir a 1ª medição (nome, CAP, altura, incluir árvore)</button>`}
       ${!rs.ingressos && rs.faltam === rs.anteriores && med === REMED.ultimaMedicao(p) && !ed && !S.ingresso ? '<button class="link perigo" id="pd-apagarmed">Apagar esta medição (nada foi lançado)</button>' : ''}` : ''}
+    ${primeira ? `<h3>Corrigir a 1ª medição</h3>
+      <p class="dica">Toque em "editar" na árvore para mudar nome, CAP ou altura, ou para marcar como não encontrada. O valor antigo da ficha fica guardado, e nome, número e posição mudam também nas medições seguintes.</p>
+      ${semForm ? `<button class="grande" id="pd-ingresso">+ Incluir árvore que faltou na 1ª medição</button>${REMED.ultimaMedicao(p) > 1 ? `<button class="principal" id="pd-voltarmed">Voltar para a ${REMED.ultimaMedicao(p)}ª medição</button>` : ''}` : ''}` : ''}
     <div id="pa-form" ${semForm ? 'hidden' : ''}>
-    <h3>${remed ? `Árvore ${esc(ed.plaqueta)} · ${esc(nomeAmostra(ed))}` : ed ? `Editando árvore ${ed.plaqueta}` : rem ? 'Árvore nova (ingresso)' : 'Árvore da parcela'}</h3>
-    ${remed ? `<div class="calc">${ant ? `Medição anterior (${ant.medicao || 1}ª): <b>CAP ${br(ant.cap)}</b> · <b>altura ${br(ant.altura) || 'sem dado'}</b>` : 'Sem medida anterior'}${ed.x != null && ed.y != null ? `<br>Fica em X ${br(ed.x)} · Y ${br(ed.y)}` : ''}${ant?.obs ? `<br>Obs. anterior: ${esc(ant.obs)}` : ''}</div>`
+    <h3>${remed ? `Árvore ${esc(ed.plaqueta)} · ${esc(nomeAmostra(ed))}` : ed ? `Editando árvore ${ed.plaqueta}` : rem ? 'Árvore nova (ingresso)' : primeira ? 'Incluir árvore na 1ª medição' : 'Árvore da parcela'}</h3>
+    ${primeira && ed?.ficha ? `<div class="calc">Na ficha original: ${esc(nomeAmostra(ed.ficha))} · CAP ${br(ed.ficha.cap) || 'sem dado'} · altura ${br(ed.ficha.altura) || 'sem dado'}</div>` : ''}
+    ${remed ? `<div class="calc">${ant ? `Medição anterior (${ant.medicao || 1}ª): <b>CAP ${br(ant.cap)}</b> · <b>altura ${br(ant.altura) || 'sem dado'}</b>` : 'Sem medida anterior'}${ed.x != null && ed.y != null ? `<br>Fica em X ${br(ed.x)} · Y ${br(ed.y)}` : ''}${ant?.obs ? `<br>Obs. anterior: ${esc(ant.obs)}` : ''}${(ant?.medicao || 1) === 1 && ant ? '<br><button class="link" id="pa-corrigir">✎ corrigir a 1ª medição desta árvore</button>' : ''}</div>`
       : rem ? `<p class="dica">Só para árvore que não estava na medição anterior e agora alcançou CAP ${br(P.capMinParcela, 1)} cm.</p>` : ''}
     ${remed ? '<details class="camadas" id="pa-mais"><summary>Corrigir número, espécie ou posição</summary>' : ''}
     <div class="linha2"><label>Nº na parcela<input id="pa-plaq" type="number" inputmode="numeric" value="${ed ? ed.plaqueta : prox}"></label>
     ${pmfs ? `<label>Plaqueta do IF 100% (se tiver)<input id="pa-plaqif" type="number" inputmode="numeric" value="${ed?.plaquetaIf ?? ''}"></label>` : `<label>Subparcela<input id="pa-sub" type="number" inputmode="numeric" value="${ed?.sub ?? ''}"></label>`}</div>
-    <label>Espécie<input id="pa-esp" autocomplete="off" placeholder="código da equipe, nome ou código SEMA (em branco = não identificada)" value="${esc(textoEspecie(ed))}"></label>
+    <label>Espécie<input id="pa-esp" autocomplete="off" placeholder="código da equipe, nome ou código SEMA (em branco = não identificada)" value="${esc(textoEspecie(ed) || (primeira && ed?.nomeFicha) || '')}"></label>
     ${remed ? '' : medidas}
     <div class="linha2"><label>X ao longo da parcela (m)<input id="pa-x" type="number" inputmode="decimal" value="${ed?.x ?? ''}"></label>
     <label>Y lateral (m)<input id="pa-y" type="number" inputmode="decimal" value="${ed?.y ?? ''}"></label></div>
     <div class="gps" id="pa-gps"></div>
     ${remed ? '</details>' + medidas : ''}
-    ${pmfs ? `<div class="rotulo">${remed ? 'Situação' : 'Sanidade'}</div><div class="botoes" id="pa-sf">${[[1, 'Sadia'], [2, 'Doente'], [3, 'Muito doente'], [9, 'Morta'], ...(remed ? [['cortada', 'Cortada'], ['naoachada', 'Não encontrada']] : [])].map(([v, t]) => `<button data-v="${v}" class="${(SAIDAS[ed?.saida] && ed.saida !== 'morta' ? ed.saida : ed?.sf ?? 1) == v ? 'sel' : ''}">${t}</button>`).join('')}</div>` : ''}
+    ${pmfs ? `<div class="rotulo">${remed ? 'Situação' : 'Sanidade'}</div><div class="botoes" id="pa-sf">${[[1, 'Sadia'], [2, 'Doente'], [3, 'Muito doente'], [9, 'Morta'], ...(remed ? [['cortada', 'Cortada'], ['naoachada', 'Não encontrada']] : primeira ? [['naoachada', 'Não encontrada']] : [])].map(([v, t]) => `<button data-v="${v}" class="${(SAIDAS[ed?.saida] && ed.saida !== 'morta' ? ed.saida : ed?.sf ?? 1) == v ? 'sel' : ''}">${t}</button>`).join('')}</div>` : ''}
     <label>Observação<input id="pa-obs" value="${esc(ed?.obs ?? '')}"></label>
     <div id="pa-res" class="resultado"></div>
     <button class="principal" id="pa-salvar">${txtSalvar}</button>
     ${remed ? `<button id="pa-pular">Pular esta</button> ${REMED.pendente(ed) ? '' : ' <button class="link perigo" id="pa-limpar">apagar a medida</button>'}` : ''}
-    ${ed || rem ? `<button class="link" id="pa-cancelar">${rem ? 'voltar para a lista' : 'cancelar edição'}</button>` : ''}
+    ${ed || rem || primeira ? `<button class="link" id="pa-cancelar">${rem || primeira ? 'voltar para a lista' : 'cancelar edição'}</button>` : ''}
     </div>
     <h3>Árvores (${r.n})</h3>
     <button id="pd-mapa">🗺 Ver a parcela no mapa</button>
     ${rem ? tabelaRemedicao(r.arv, porId) : `<table class="lista"><thead><tr><th>Nº</th><th>Espécie</th><th>CAP</th><th>H</th><th>VCC</th><th>X / Y</th><th>GPS</th><th></th></tr></thead><tbody>
-    ${[...r.arv].sort((a, b) => a.plaqueta - b.plaqueta).map(a => `<tr><td>${a.plaqueta}</td><td>${esc(nomeAmostra(a))}</td><td>${br(a.cap)}</td><td>${br(a.altura)}</td><td>${br(volumeAmostra(a, P).vcc, 4)}</td><td>${a.x != null && a.y != null ? `${br(a.x)} / ${br(a.y)}` : '—'}</td><td>${a.gpsLat != null ? '✓' : '—'}</td>
+    ${[...r.arv].sort((a, b) => a.plaqueta - b.plaqueta).map(a => `<tr><td>${a.plaqueta}</td><td>${esc(nomeAmostra(a))}${a.incluida ? ' <span class="selo">incluída</span>' : a.corrigidaEm ? ' <span class="selo azul">corrigida</span>' : ''}${a.saida === 'naoachada' ? ' <span class="selo cinza">não encontrada</span>' : ''}</td><td>${br(a.cap)}</td><td>${br(a.altura)}</td><td>${br(volumeAmostra(a, P).vcc, 4)}</td><td>${a.x != null && a.y != null ? `${br(a.x)} / ${br(a.y)}` : '—'}</td><td>${a.gpsLat != null ? '✓' : '—'}</td>
       <td><button class="link" data-edam="${a.id}">editar</button> <button class="link perigo" data-delam="${a.id}">x</button></td></tr>`).join('')}
     </tbody></table>`}
     ${S.usuario?.papel === 'admin' ? `<button class="perigo" id="pd-apagar">Apagar parcela ${p.numero}</button>` : ''}`;
@@ -227,7 +234,7 @@ function telaParcelaDetalhe(p) {
   const foraXY = (x, y) => x != null && (x < 0 || x > p.comprimento) ? `X deve ficar entre 0 e ${p.comprimento} m.` : y != null && (y < 0 || y > p.largura) ? `Y deve ficar entre 0 e ${p.largura} m.` : '';
   const atual = () => {
     const cap = num($('#pa-cap').value), alt = num($('#pa-alt').value), msgs = [];
-    if (cap != null && cap < P.capMinParcela) msgs.push(`<div class="erro">CAP abaixo do mínimo de inclusão (${br(P.capMinParcela, 1)} cm = DAP ${br(P.capMinParcela / Math.PI, 0)} cm).</div>`);
+    if (cap != null && cap < P.capMinParcela) msgs.push(`<div class="${primeira ? 'alerta' : 'erro'}">CAP abaixo do mínimo de inclusão (${br(P.capMinParcela, 1)} cm = DAP ${br(P.capMinParcela / Math.PI, 0)} cm).</div>`);
     if (cap != null && cap > P.capMax) msgs.push(`<div class="alerta">CAP acima de ${P.capMax} cm. Confira.</div>`);
     if (alt != null && (alt < 2 || alt > 40)) msgs.push('<div class="alerta">Altura fora de 2 a 40 m. Confira.</div>');
     if (cap != null && ant) { REMED.conferir(ant, cap, alt, anos).forEach(t => msgs.push(`<div class="alerta">${esc(t)} Confira.</div>`)); if (cap >= ant.cap - 1) msgs.push(`<div class="calc">Cresceu ${br((cap - ant.cap) / Math.PI, 1)} cm de DAP${anos ? ` em ${br(anos, 1)} ano(s)` : ''}.</div>`); }
@@ -242,12 +249,21 @@ function telaParcelaDetalhe(p) {
   ['#pa-cap', '#pa-alt', '#pa-x', '#pa-y'].forEach(s => $(s).oninput = atual); atual();
   ligarBuscaEspecie($('#pa-esp'));
   if ($('#pa-sf')) $('#pa-sf').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; document.querySelectorAll('#pa-sf button').forEach(x => x.classList.toggle('sel', x === b)); };
-  $('#pd-voltar').onclick = () => { S.parcelaAtual = null; S.amostraEditando = null; S.ingresso = false; telaParcelas(); };
+  $('#pd-voltar').onclick = () => { S.parcelaAtual = null; S.voltarPara = null; S.amostraEditando = null; S.ingresso = false; telaParcelas(); };
   const irPara = a => { S.amostraEditando = a; S.ingresso = false; telaParcelas(); $('#pa-form').scrollIntoView({ block: 'start' }); $('#pa-cap').focus({ preventScroll: true }); };
   if ($('#pd-proxima')) $('#pd-proxima').onclick = () => irPara(REMED.proxima(r.arv));
   if ($('#pd-ingresso')) $('#pd-ingresso').onclick = () => { S.ingresso = true; telaParcelas(); $('#pa-form').scrollIntoView({ block: 'start' }); };
+  // vai corrigir a 1ª medição e depois volta para onde estava
+  const corrigir1a = async a => { S.voltarPara = { med, id: ed?.id }; p.medicaoAtual = 1; S.amostraEditando = null; S.ingresso = false; await DB.salvar('parcelas', p); a ? irPara(a) : telaParcelas(); };
+  const voltarMed = async () => {
+    const v = S.voltarPara; S.voltarPara = null; p.medicaoAtual = v?.med || REMED.ultimaMedicao(p); S.amostraEditando = null; S.ingresso = false; await DB.salvar('parcelas', p);
+    const a = v?.id && S.amostras.find(x => x.id === v.id); a ? irPara(a) : telaParcelas();
+  };
+  if ($('#pd-corrigir')) $('#pd-corrigir').onclick = () => corrigir1a();
+  if ($('#pa-corrigir')) $('#pa-corrigir').onclick = () => corrigir1a(ant);
+  if ($('#pd-voltarmed')) $('#pd-voltarmed').onclick = voltarMed;
   if ($('#pa-pular')) $('#pa-pular').onclick = () => { const q = REMED.proxima(r.arv, ed); q ? irPara(q) : avisar('Não falta outra árvore.'); };
-  if ($('#pa-limpar')) $('#pa-limpar').onclick = async () => { const a = { ...ed, cap: null, altura: null, sf: 1, saida: null, obs: '', alteradoEm: new Date().toISOString() }; await gravar(a); irPara(a); };
+  if ($('#pa-limpar')) $('#pa-limpar').onclick = async () => { const a = { ...ed, cap: null, altura: null, sf: 1, saida: null, pela1a: false, obs: '', alteradoEm: new Date().toISOString() }; await gravar(a); irPara(a); };
   if ($('#pd-apagarmed')) $('#pd-apagarmed').onclick = async ev => {
     if (ev.target.dataset.conf !== '1') { ev.target.dataset.conf = '1'; ev.target.textContent = `Toque de novo para apagar a ${med}ª medição`; return; }
     for (const a of r.arv) await DB.apagar('amostras', a.id);
@@ -270,7 +286,7 @@ function telaParcelaDetalhe(p) {
     await DB.salvar('parcelas', p); telaParcelas();
   };
   $('#pd-ini').onclick = marcar('ini'); $('#pd-fim').onclick = marcar('fim');
-  if ($('#pd-med')) $('#pd-med').onchange = async e => { p.medicaoAtual = +e.target.value; S.amostraEditando = null; S.ingresso = false; await DB.salvar('parcelas', p); telaParcelas(); };
+  if ($('#pd-med')) $('#pd-med').onchange = async e => { p.medicaoAtual = +e.target.value; S.voltarPara = null; S.amostraEditando = null; S.ingresso = false; await DB.salvar('parcelas', p); telaParcelas(); };
   if ($('#pd-novamed')) $('#pd-novamed').onclick = async () => {
     const falta = r.arv.filter(REMED.pendente).length, b = $('#pd-novamed');
     if (b.dataset.conf !== '1') { b.dataset.conf = '1'; b.textContent = `Abrir a ${REMED.ultimaMedicao(p) + 1}ª medição? Toque de novo${rem && falta ? ` (ainda faltam ${falta} árvores nesta)` : ''}`; return; }
@@ -280,45 +296,56 @@ function telaParcelaDetalhe(p) {
     const plaqueta = num($('#pa-plaq').value), cap = num($('#pa-cap').value), altura = num($('#pa-alt').value);
     const sit = document.querySelector('#pa-sf button.sel')?.dataset.v ?? null, saida = sit === '9' ? 'morta' : SAIDAS[sit] ? sit : null;
     if (remed && saida) {   // morta, cortada ou não encontrada: não pede medida
-      const a = { ...ed, cap: null, altura: null, sf: saida === 'morta' ? 9 : 1, saida, obs: $('#pa-obs').value, coletor: S.usuario?.login, alteradoEm: new Date().toISOString() };
+      const a = { ...ed, cap: null, altura: null, sf: saida === 'morta' ? 9 : 1, saida, pela1a: false, obs: $('#pa-obs').value, coletor: S.usuario?.login, alteradoEm: new Date().toISOString() };
       await gravar(a); avisar(`Árvore ${a.plaqueta}: ${SAIDAS[saida]}.`); return seguir(a);
     }
-    const esp = lerEspecie($('#pa-esp').value, ed || {}), codEsp = esp.codEsp;
-    if ($('#pa-esp').value.trim() && !codEsp) return avisar('Código não encontrado na lista da equipe.', 'erro');
+    let esp = lerEspecie($('#pa-esp').value, ed || {}); if (primeira && !especie(esp.codEsp)) esp = { codEsp: '', codCampo: null, especieFixa: false };
+    const codEsp = esp.codEsp;
+    const nomeLivre = primeira && !codEsp ? $('#pa-esp').value.trim() : '';   // nome que não está em nenhuma lista: fica como veio da ficha
+    if ($('#pa-esp').value.trim() && !codEsp && (!primeira || /^\d+$/.test(nomeLivre))) return avisar('Código não encontrado na lista da equipe.', 'erro');
+    if (nomeLivre && nomeLivre !== ed?.nomeFicha && $('#pa-salvar').dataset.nome !== nomeLivre) { $('#pa-salvar').dataset.nome = nomeLivre; $('#pa-salvar').textContent = `"${nomeLivre}" não está na lista: toque de novo para usar assim`; return; }
     if (!plaqueta) return avisar('Informe o número da árvore na parcela.', 'erro');
     const mudouNum = !ed || +ed.plaqueta !== plaqueta;
     if (mudouNum && r.arv.some(a => +a.plaqueta === plaqueta && a.id !== ed?.id)) return avisar(`Já existe a árvore ${plaqueta} nesta parcela.`, 'erro');
     if (mudouNum && rem && !remed && todas.some(a => +a.plaqueta === plaqueta && a.id !== ed?.id)) return avisar(`O número ${plaqueta} já foi de outra árvore desta parcela. Use ${prox} ou outro número livre.`, 'erro');
-    if (!cap || !altura) return avisar('Informe CAP e altura.', 'erro');
-    if (!remed && cap < P.capMinParcela) return avisar(`CAP abaixo do mínimo de inclusão (${br(P.capMinParcela, 1)} cm).`, 'erro');
+    if (mudouNum && primeira && todas.some(a => +a.plaqueta === plaqueta)) return avisar(`O número ${plaqueta} já é de outra árvore desta parcela. Use ${prox} ou outro número livre.`, 'erro');
+    if (!(primeira && ed && cap === (ed.cap ?? null) && altura === (ed.altura ?? null)) && (!cap || !altura)) return avisar('Informe CAP e altura.', 'erro');
+    if (!remed && !primeira && cap < P.capMinParcela) return avisar(`CAP abaixo do mínimo de inclusão (${br(P.capMinParcela, 1)} cm).`, 'erro');
     if (codEsp && !especie(codEsp)) return avisar('Espécie não encontrada na lista da equipe nem na tabela da SEMA.', 'erro');
-    const x = num($('#pa-x').value), y = num($('#pa-y').value), gps = gpsArvore();
-    if (foraXY(x, y) && !(remed && x === (ed.x ?? null) && y === (ed.y ?? null))) return avisar(foraXY(x, y), 'erro');
+    const x = num($('#pa-x').value), y = num($('#pa-y').value);
+    // incluída no escritório ou longe da árvore: coordenada ruim não entra
+    const gps = primeira && !ed && !(S.gps?.prec <= P.gpsTol) ? { gpsLat: null, gpsLon: null, gpsPrec: null } : gpsArvore();
+    if (foraXY(x, y) && !((remed || primeira) && ed && x === (ed.x ?? null) && y === (ed.y ?? null))) return avisar(foraXY(x, y), 'erro');
     const duvida = remed ? REMED.conferir(ant, cap, altura, anos) : [], chave = `${cap}|${altura}`;
     if (duvida.length && $('#pa-salvar').dataset.conferido !== chave) { $('#pa-salvar').dataset.conferido = chave; $('#pa-salvar').textContent = 'Medida conferida: toque de novo para salvar'; return avisar(duvida[0], 'erro'); }
     // árvore gravada antes de existir X e Y pode ser corrigida sem eles
-    if ((x == null || y == null) && !remed && !(ed && ed.cap != null && ed.x == null)) return avisar('Informe X e Y da árvore na parcela.', 'erro');
-    if (gps.gpsLat == null && !remed && !(ed && ed.cap != null) && $('#pa-salvar').dataset.semgps !== '1') { $('#pa-salvar').dataset.semgps = '1'; $('#pa-salvar').textContent = 'Sem GPS: toque de novo para salvar só com X e Y'; return; }
+    if ((x == null || y == null) && !remed && !primeira && !(ed && ed.cap != null && ed.x == null)) return avisar('Informe X e Y da árvore na parcela.', 'erro');
+    if (gps.gpsLat == null && !remed && !primeira && !(ed && ed.cap != null) && $('#pa-salvar').dataset.semgps !== '1') { $('#pa-salvar').dataset.semgps = '1'; $('#pa-salvar').textContent = 'Sem GPS: toque de novo para salvar só com X e Y'; return; }
     const a = { ...(ed || { id: uid(), parcelaId: p.id, medicao: med, criadoEm: new Date().toISOString(), coletor: S.usuario?.login }),
-      plaqueta, ...esp, x, y, ...gps, cap, altura, obs: $('#pa-obs').value, sf: sit ? +sit : null, saida,
-      ...(remed ? { coletor: S.usuario?.login } : rem && !ed ? { ingresso: true } : {}),
+      plaqueta, ...esp, x, y, ...gps, cap, altura, obs: $('#pa-obs').value, sf: saida === 'naoachada' ? ed?.sf || 1 : sit ? +sit : null, saida,
+      ...(remed ? { coletor: S.usuario?.login, pela1a: false } : primeira ? { corrigidaEm: new Date().toISOString(), corrigidaPor: S.usuario?.login, ...(ed ? ed.incluida || ed.ficha ? {} : { ficha: REMED.identidade(ed) } : { incluida: true }) } : rem && !ed ? { ingresso: true } : {}),
       plaquetaIf: $('#pa-plaqif') ? num($('#pa-plaqif').value) : null, sub: $('#pa-sub') ? num($('#pa-sub').value) : null, alteradoEm: new Date().toISOString() };
     if (codEsp && !CAMPO.numero(codEsp) && !S.projeto.especies.find(e => String(e.cod) === codEsp)) { S.projeto.especies.push(especie(codEsp)); await salvarProjeto(); }
-    if (codEsp) delete a.nomeFicha;
-    await gravar(a); avisar(`Árvore ${plaqueta} da parcela ${p.numero} salva.`); seguir(a);
+    if (codEsp) delete a.nomeFicha; else if (primeira) { if (nomeLivre) a.nomeFicha = nomeLivre; else delete a.nomeFicha; }
+    await gravar(a); if (primeira) await refletirArvore(p, ed || a, a);
+    if (primeira && S.voltarPara?.id) { avisar(`1ª medição da árvore ${plaqueta} corrigida.`); return voltarMed(); }
+    avisar(`Árvore ${plaqueta} da parcela ${p.numero} salva.`); seguir(a);
   };
   // depois de salvar: na remedição vai para a próxima que falta; na ficha nova fica pronto para outra árvore
   const seguir = a => {
     const q = remed ? REMED.proxima(REMED.daMedicao(S.amostras, p, med), a) : null;
     if (q) return irPara(q);
     S.amostraEditando = null; if (remed) { S.ingresso = false; avisar('Não falta nenhuma árvore da medição anterior nesta parcela.'); }
-    telaParcelas(); if (!rem) $('#pa-cap')?.focus(); else if (!remed && S.ingresso) $('#pa-form').scrollIntoView({ block: 'start' });
+    telaParcelas(); if (!rem && !primeira) $('#pa-cap')?.focus(); else if (!remed && S.ingresso) $('#pa-form').scrollIntoView({ block: 'start' });
   };
-  if ($('#pa-cancelar')) $('#pa-cancelar').onclick = () => { S.amostraEditando = null; S.ingresso = false; telaParcelas(); };
+  if ($('#pa-cancelar')) $('#pa-cancelar').onclick = () => { if (primeira && S.voltarPara?.id) return voltarMed(); S.amostraEditando = null; S.ingresso = false; telaParcelas(); };
   document.querySelectorAll('[data-edam]').forEach(b => b.onclick = () => { irPara(S.amostras.find(a => a.id === b.dataset.edam)); });
   document.querySelectorAll('[data-delam]').forEach(b => b.onclick = async () => {
+    const seg = primeira ? S.amostras.filter(a => a.origem === b.dataset.delam) : [];
+    if (seg.some(a => !REMED.pendente(a) && !a.pela1a)) return avisar('Esta árvore já foi lançada na medição seguinte. Em vez de apagar, use "editar" e marque Não encontrada.', 'erro');
     if (b.dataset.conf !== '1') { b.dataset.conf = '1'; b.textContent = 'apagar?'; return; }
-    await DB.apagar('amostras', b.dataset.delam); S.amostras = S.amostras.filter(a => a.id !== b.dataset.delam); telaParcelas();
+    for (const a of seg) await DB.apagar('amostras', a.id);
+    S.amostras = S.amostras.filter(a => !seg.includes(a)); await DB.apagar('amostras', b.dataset.delam); S.amostras = S.amostras.filter(a => a.id !== b.dataset.delam); telaParcelas();
   });
   if ($('#pd-apagar')) $('#pd-apagar').onclick = async ev => {
     if (!S.confirmaApagarParcela) { S.confirmaApagarParcela = true; ev.target.textContent = 'Toque de novo para apagar a parcela e suas árvores'; return; }
@@ -346,9 +373,10 @@ function exportarAmostrasXY() {
   const linhas = S.amostras.filter(a => ps[a.parcelaId]).sort((a, b) => ps[a.parcelaId].numero - ps[b.parcelaId].numero || (a.medicao || 1) - (b.medicao || 1) || a.plaqueta - b.plaqueta).map(a => {
     const p = ps[a.parcelaId], e = especie(a.codEsp), q = posicaoAmostra(a, p), v = a.cap && a.altura ? volumeAmostra(a, S.projeto) : {};
     return [p.numero, a.medicao || 1, a.plaqueta, a.codCampo ?? '', e?.codSema ? +e.codSema || e.codSema : '', e?.nome || a.nomeFicha || 'Não identificada', e?.cientifico || '', a.cap ?? '', c2(v.dap), a.altura ?? '', a.x ?? '', a.y ?? '',
-      c2(q?.E), c2(q?.N), c7(q?.geo.lat), c7(q?.geo.lon), q?.origem || '', c7(a.gpsLat), c7(a.gpsLon), a.gpsPrec ?? '', a.obs || '', a.sf === 9 ? 'morta' : SAIDAS[a.saida] || (REMED.pendente(a) ? 'falta medir' : a.ingresso ? 'ingresso' : '')];
+      c2(q?.E), c2(q?.N), c7(q?.geo.lat), c7(q?.geo.lon), q?.origem || '', c7(a.gpsLat), c7(a.gpsLon), a.gpsPrec ?? '', a.obs || '', a.sf === 9 ? 'morta' : SAIDAS[a.saida] || (REMED.pendente(a) ? 'falta medir' : a.ingresso ? 'ingresso' : ''),
+      a.incluida ? 'incluída depois na 1ª medição' : a.ficha ? `ficha original: nº ${a.ficha.plaqueta}, ${nomeAmostra(a.ficha)}, CAP ${br(a.ficha.cap)}, altura ${br(a.ficha.altura)}` : ''];
   });
-  baixar(nomeArq('Arvores_Parcelas_XY') + '.xlsx', xlsx([{ nome: 'ARVORES', linhas: [['PARCELA', 'MEDICAO', 'ARVORE', 'COD_CAMPO', 'COD_SEMA', 'NOME_POPULAR', 'NOME_CIENTIFICO', 'CAP', 'DAP', 'ALTURA', 'X', 'Y', 'UTM_E', 'UTM_N', 'LATITUDE', 'LONGITUDE', 'POSICAO_POR', 'GPS_LAT', 'GPS_LON', 'GPS_PRECISAO', 'OBS', 'SITUACAO'], ...linhas] }]));
+  baixar(nomeArq('Arvores_Parcelas_XY') + '.xlsx', xlsx([{ nome: 'ARVORES', linhas: [['PARCELA', 'MEDICAO', 'ARVORE', 'COD_CAMPO', 'COD_SEMA', 'NOME_POPULAR', 'NOME_CIENTIFICO', 'CAP', 'DAP', 'ALTURA', 'X', 'Y', 'UTM_E', 'UTM_N', 'LATITUDE', 'LONGITUDE', 'POSICAO_POR', 'GPS_LAT', 'GPS_LON', 'GPS_PRECISAO', 'OBS', 'SITUACAO', 'CORRECAO'], ...linhas] }]));
 }
 
 // Planilha no modelo SIMLAM (abas COORDENADAS e AMOSTRAS), igual à PARCELA PERMANENTE.xlsx aprovada.

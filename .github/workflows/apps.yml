@@ -86,7 +86,8 @@ jobs:
         with: { name: windows, path: nativo/dist/*.exe }
 
   mac:
-    runs-on: macos-latest
+    # macos-latest (arm64) ficou sem máquina no GitHub desde a 1.0.15; o Intel gera os dois .dmg (arm64 e x64)
+    runs-on: macos-15-intel
     defaults: { run: { working-directory: nativo } }
     env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
     steps:

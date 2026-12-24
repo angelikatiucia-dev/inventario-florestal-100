@@ -162,6 +162,9 @@ nav .ico { font-style: normal; }
 #m-norte, #m-centro { position: absolute; right: 10px; margin: 0; border: 0; background: rgba(20, 30, 20, .82); color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
 #m-norte { top: 10px; width: 46px; height: 46px; padding: 0; border-radius: 50%; }
 #m-norte i { display: flex; flex-direction: column-reverse; align-items: center; justify-content: center; height: 100%; font-style: normal; font-size: 12px; line-height: 1; color: #ff5a4f; } #m-norte b { color: #fff; font-size: 13px; }
+#m-eu { position: absolute; left: -30px; top: -30px; width: 60px; height: 60px; pointer-events: none; }
+#m-eu svg { display: block; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); } #m-eu .feixe { fill: rgba(120,190,255,.55); } #m-eu .seta { fill: #007aff; stroke: #fff; stroke-width: 2.5; stroke-linejoin: round; } #m-eu circle { fill: #fff; }
+#m-eu.sem-direcao path { display: none; } #m-eu.sem-direcao circle { r: 7px; fill: #007aff; stroke: #fff; stroke-width: 3; }
 #m-centro { bottom: 10px; padding: 12px 14px; font-weight: 600; border-radius: 24px; }
 #pa-form { scroll-margin-top: 60px; } #pa-form .principal { margin-bottom: 8px; } #pa-mais { margin-top: 0; }
 

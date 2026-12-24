@@ -375,7 +375,8 @@ async function salvarArvore() {
 function iniciarGps() {
   if (!navigator.geolocation || S.gpsWatch != null) return;
   S.gpsWatch = navigator.geolocation.watchPosition(p => {
-    S.gps = { lat: p.coords.latitude, lon: p.coords.longitude, prec: Math.round(p.coords.accuracy), hora: new Date() };
+    S.gps = { lat: p.coords.latitude, lon: p.coords.longitude, prec: Math.round(p.coords.accuracy), hora: new Date(),
+      curso: p.coords.speed > 0.7 && p.coords.heading >= 0 ? p.coords.heading : null };   // para onde está andando, quando o aparelho não tem bússola
     mostrarGps(); if ($('#c-resultado')) atualizar(); aoMudarGps(); if ($('#pd-gps')) S.aoAtualizarGps?.();
   }, err => { S.gpsErro = err.message; mostrarGps(); }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
 }
@@ -669,6 +670,7 @@ async function importarBackupDados(d, substituirProjeto) {
   S.referencias = await DB.listar('referencias');
   S.arvores = await DB.listar('arvores'); S.cubagens = await DB.listar('cubagens');
   await aplicarVinculos();
+  await refletirPrimeira();
   await exImportarBackup(d);
   const dups = plaquetasDuplicadas();
   return `Backup de ${d.equipe || 'outro aparelho'} importado: ${resumoColeta(d)}. Árvores novas do inventário: ${novas}.` + (dups.length ? ` Atenção: plaquetas repetidas ${dups.join(', ')}.` : '');

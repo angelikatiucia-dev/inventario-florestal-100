@@ -130,9 +130,27 @@ function navegarAte(id) {
 }
 function ligarBussola() {
   if (NAV.bussola) return; NAV.bussola = true;
-  const ao = e => { const h = e.webkitCompassHeading ?? (e.absolute && e.alpha != null ? 360 - e.alpha : null); if (h != null) { NAV.rumo = h; if ($('#m-nav')) navAtualizar(); } };
-  if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) DeviceOrientationEvent.requestPermission().then(x => { if (x === 'granted') addEventListener('deviceorientation', ao); }).catch(() => {});
-  else { addEventListener('deviceorientationabsolute', ao); addEventListener('deviceorientation', e => { if (e.webkitCompassHeading != null) ao(e); }); }
+  const ao = e => {
+    const h = BUSSOLA.rumoTela(e, screen.orientation?.angle ?? window.orientation ?? 0); if (h == null) return;
+    NAV.filtro = BUSSOLA.suavizar(NAV.filtro, h);
+    const v = (NAV.filtro + (S.gps ? BUSSOLA.declinacao(S.gps.lat, S.gps.lon) : 0) + 360) % 360;
+    if (NAV.rumo != null && Math.abs(BUSSOLA.giro(NAV.rumo, v)) < 1) return;   // só redesenha quando a direção muda
+    NAV.rumo = v; if ($('#m-nav')) { navAtualizar(); mostrarDirecao(); }
+  };
+  if (!NAV.ouvindo) { NAV.ouvindo = true; addEventListener('deviceorientationabsolute', ao); addEventListener('deviceorientation', e => { if (e.webkitCompassHeading != null) ao(e); }); }
+  // o iPhone só libera a bússola depois de um toque: se negar agora, tenta de novo no próximo toque no mapa
+  if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) DeviceOrientationEvent.requestPermission().then(x => { NAV.bussola = x === 'granted'; }).catch(() => { NAV.bussola = false; });
+}
+// Direção para onde a pessoa está virada (0 = norte): bússola do aparelho ou, sem ela, o rumo do GPS andando.
+const direcaoAtual = () => NAV.rumo ?? S.gps?.curso ?? null;
+// Seta do ponto do GPS. Fica por cima do mapa, para girar sem redesenhar a imagem.
+function mostrarDirecao() {
+  const el = $('#m-eu'), v = MAPA.vista, c = MAPA.canvas; if (!el) return;
+  el.hidden = !S.gps || !v || !c; if (el.hidden) return;
+  const u = CALC.geoParaUtm(S.gps.lat, S.gps.lon, +S.projeto.zonaUtm), a = (u.E - v.E) / v.mpp, b = (v.N - u.N) / v.mpp, co = Math.cos(v.rot || 0), si = Math.sin(v.rot || 0), d = direcaoAtual();
+  el.classList.toggle('sem-direcao', d == null);
+  el.style.transform = `translate(${a * co - b * si + c.clientWidth / 2}px, ${a * si + b * co + c.clientHeight / 2}px) rotate(${(d || 0) + (v.rot || 0) * 180 / Math.PI}deg)`;
+  const t = $('#m-rumo'); if (t) t.textContent = d != null ? ` · virado para ${CARDEAIS[Math.round(d / 45) % 8]} (${Math.round(d) % 360}°)` : navigator.maxTouchPoints ? ' · sem bússola: a seta aparece quando você anda' : '';
 }
 const CARDEAIS = ['N', 'NE', 'L', 'SE', 'S', 'SO', 'O', 'NO'];
 function navAtualizar() {
@@ -295,8 +313,8 @@ function desenhar() {
   if (S.gps) {
     const u = CALC.geoParaUtm(S.gps.lat, S.gps.lon, +S.projeto.zonaUtm), [x, y] = pt(u.E, u.N);
     g.fillStyle = 'rgba(0,122,255,.18)'; g.beginPath(); g.arc(x, y, Math.max(6, S.gps.prec / v.mpp), 0, 7); g.fill();
-    g.fillStyle = '#007aff'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); g.stroke();
   }
+  mostrarDirecao();
   // bússola: mostra o norte e volta para ele ao tocar
   const bus = $('#m-norte i'); if (bus) bus.style.transform = `rotate(${(v.rot || 0) * 180 / Math.PI}deg)`;
   // escala
@@ -312,8 +330,8 @@ function atualizarInfoMapa() {
   const u = CALC.geoParaUtm(S.gps.lat, S.gps.lon, +S.projeto.zonaUtm), loc = localizarNaFaixa(u.E, u.N);
   S.posicaoFaixa = loc;
   el.innerHTML = `<div>${loc ? `UT <b>${loc.ut}</b> · Faixa <b>${loc.faixa}</b> · X <b>${loc.x}</b> m · Y <b>${loc.y}</b> m` : 'Fora das faixas cadastradas'}</div>
-    <div class="dica">GPS ±${S.gps.prec} m · ${u.E.toFixed(0)} E ${u.N.toFixed(0)} N${TRILHA.ativa ? ` · gravando: ${TRILHA.ativa.pontos.length} pts, ${br(comprimentoTrilha(TRILHA.ativa), 0)} m` : ''}</div>`;
-  $('#m-coletar').disabled = !loc;
+    <div class="dica">GPS ±${S.gps.prec} m · ${u.E.toFixed(0)} E ${u.N.toFixed(0)} N<span id="m-rumo"></span>${TRILHA.ativa ? ` · gravando: ${TRILHA.ativa.pontos.length} pts, ${br(comprimentoTrilha(TRILHA.ativa), 0)} m` : ''}</div>`;
+  $('#m-coletar').disabled = !loc; mostrarDirecao();
 }
 
 function aoMudarGps() {
@@ -336,6 +354,7 @@ function telaMapa() {
     </div>
     <div id="m-nav" class="m-nav" hidden></div>
     <div class="mapa-caixa"><canvas id="m-canvas"></canvas>
+      <div id="m-eu" hidden><svg viewBox="-30 -30 60 60"><path class="feixe" d="M0 0 L-15 -27 A31 31 0 0 1 15 -27 Z"/><path class="seta" d="M0 -23 L9 -8 A12 12 0 1 1 -9 -8 Z"/><circle r="4"/></svg></div>
       <button id="m-norte" title="Voltar o norte para cima"><i><b>N</b>▲</i></button>
       <button id="m-centro" title="Voltar para a minha posição, com o norte para cima">⌖ Centralizar</button></div>
     <div id="m-info" class="calc"></div>
@@ -359,6 +378,7 @@ function telaMapa() {
   if ($('#m-pacote')) $('#m-pacote').onchange = importarPacoteMapa;
   if (S.mapa?.imagem && (!MAPA.img || MAPA.img.src !== S.mapa.imagem.src)) { MAPA.img = new Image(); MAPA.img.onload = desenhar; MAPA.img.src = S.mapa.imagem.src; }
   if (!MAPA.vista) MAPA.vista = vistaInicial();
+  ligarBussola();
   ligarGestos(MAPA.canvas);
   $('#m-trilha').onclick = () => TRILHA.ativa ? pararTrilha() : iniciarTrilha();
   $('#m-seguir').onclick = () => { MAPA.seguir = !MAPA.seguir; $('#m-seguir').classList.toggle('sel', MAPA.seguir); aoMudarGps(); };
@@ -404,6 +424,7 @@ function verParcelaNoMapa(p) {
 }
 // toque curto numa árvore: abre a ficha dela (dados do inventário e situação da exploração)
 function tocarNoMapa(x, y) {
+  ligarBussola();
   let melhor = null;
   for (const [px, py, id] of MAPA.pontos || []) { const d = Math.hypot(px - x, py - y); if (d < 22 && (!melhor || d < melhor.d)) melhor = { d, id }; }
   let am = null;
@@ -415,6 +436,7 @@ function tocarNoMapa(x, y) {
 
 // Centralizar: volta para a posição do GPS com o norte para cima; sem GPS, mostra o mapa inteiro.
 function centralizarMapa() {
+  ligarBussola();
   if (S.gps) { const u = CALC.geoParaUtm(S.gps.lat, S.gps.lon, +S.projeto.zonaUtm); MAPA.vista = { ...MAPA.vista, E: u.E, N: u.N, rot: 0 }; }
   else { MAPA.vista = vistaInicial(); avisar('Sem GPS: mostrando o mapa inteiro.'); }
   desenhar(); navAtualizar();
