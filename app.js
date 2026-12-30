@@ -517,8 +517,8 @@ function telaProjeto() {
     <button id="p-novaupa">+ UPA</button>
     <p class="dica">UPA única ou UPA 1: FF 0,7. Da UPA 2 em diante: FF da cubagem (aba Cubagem).</p>
     <h3>Mapa do projeto</h3>
-    <p class="dica">${S.mapa ? `Carregado: ${esc(S.mapa.nome)}` : 'Nenhum mapa carregado.'} O pacote (.txt ou .json) traz imagem, limites do imóvel, UPA, UT e faixas.</p>
-    <input type="file" id="p-mapa">
+    <p class="dica">${S.mapa ? `Carregado: ${esc(S.mapa.nome)}` : 'Nenhum mapa carregado.'} O pacote (.txt ou .json) traz imagem, limites do imóvel, UPA, UT e faixas. Também aceita shape (AEP do desmate, UPA, picadas, imóvel): escolha o .zip, ou o .shp, o .dbf e o .prj juntos.</p>
+    <input type="file" id="p-mapa" multiple>
     ${S.mapa ? `<div class="rotulo">Numerar as faixas do mapa</div>
     <label class="confirma"><input type="checkbox" id="p-ordinv"> Começar a numeração pelo outro lado</label>
     <label class="confirma"><input type="checkbox" id="p-iniinv"> X = 0 na outra ponta da picada</label>

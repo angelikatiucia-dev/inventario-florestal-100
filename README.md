@@ -24,6 +24,8 @@ Versão 1 (19/12/2026). Segue a especificação aprovada da ficha de campo.
 ## Mapa do projeto
 O pacote de mapa (.json ou .txt; para o Android, prefira .txt) é gerado no escritório com `ferramentas/gerar_pacote_mapa.py`, a partir da imagem GeoTIFF e dos shapefiles (os mesmos do Avenza). Os pacotes ficam só na pasta do computador e não vão para o GitHub, porque têm os limites do imóvel. Para levar ao celular, mande o arquivo por WhatsApp ou cabo e carregue na aba Mapa.
 
+**Shape direto (1.0.23):** em Projeto → Mapa do projeto também entra shapefile, em .zip ou com o .shp, o .dbf e o .prj escolhidos juntos. A AEP do desmate ocupa o lugar da UPA no mapa. Picadas, imóvel, estradas e APP são reconhecidos pelo nome, e a numeração das faixas segue o campo FAIXA do shape. Se o shape for de outra fazenda, o app pergunta antes de trocar o mapa.
+
 ## Instalar no celular e no computador
 Endereço: https://angelikatiucia-dev.github.io/inventario-florestal-100/
 
