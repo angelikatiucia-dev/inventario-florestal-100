@@ -346,7 +346,7 @@ function telaMapa() {
   const el = $('#aba-mapa');
   // sem o pacote de mapa, a tela funciona do mesmo jeito, só sem a imagem e os limites
   el.innerHTML = `
-    ${S.mapa ? '' : `<div class="aviso">Sem a imagem do projeto neste aparelho. As árvores coletadas aparecem mesmo assim. Para ver imagem, limites e faixas, carregue o pacote de mapa: <input type="file" id="m-pacote"></div>`}
+    ${S.mapa ? '' : `<div class="aviso">Sem a imagem do projeto neste aparelho. As árvores coletadas aparecem mesmo assim. Para ver imagem, limites e faixas, carregue o pacote de mapa (.txt) ou o shape (.zip): <input type="file" id="m-pacote" multiple></div>`}
     <div class="mapa-barra">
       <button id="m-trilha" class="${TRILHA.ativa ? 'gravando' : ''}">${TRILHA.ativa ? '■ Parar trilha' : '● Gravar trilha'}</button>
       <button id="m-seguir" class="${MAPA.seguir ? 'sel' : ''}">◎ Seguir</button>
@@ -480,7 +480,78 @@ function ligarGestos(c) {
 }
 
 async function importarPacoteMapa(e) {
-  try { await aplicarPacoteMapa(lerPacote(await lerArquivoTexto(e.target))); } catch (err) { avisar(err.message, 'erro'); }
+  try {
+    if ([...e.target.files].some(f => /\.(zip|shp|shx|dbf|prj|cpg|sbn|sbx)$/i.test(f.name))) await importarShapeMapa(e.target);
+    else await aplicarPacoteMapa(lerPacote(await lerArquivoTexto(e.target)));
+  } catch (err) { console.error(err); avisar(err.message, 'erro'); }
+  e.target.value = '';   // deixa escolher o mesmo arquivo de novo
+}
+
+// ---------- shapefile direto no mapa do projeto (AEP do desmate, UPA, picadas, imóvel...) ----------
+// A AEP ocupa o lugar da UPA: é ela que centraliza o mapa e que o monitoramento e o pós-inventário usam.
+function papelNoMapa(c) {
+  const n = abSem(c.nome);
+  if (c.tipo === 'poligono' && (/(^|[^A-Z])AEP([^A-Z]|$)/.test(n) || (/DESMAT|SUPRESS/.test(n) && !c.campos.includes('COD_DESMAT')))) return 'aep';
+  const p = abPapel(c);
+  return p === 'faixas' && c.tipo === 'poligono' ? 'outra' : p;   // a numeração das faixas usa a linha da picada
+}
+// Camadas lidas do shapefile -> camadas do mapa em UTM. Devolve também o que ficou de fora.
+function camadasDoShape(lidas, zonaAtual) {
+  const cheias = lidas.filter(c => c.feicoes.length), desenho = cheias.filter(c => c.tipo !== 'ponto');
+  if (!desenho.length) throw new Error(cheias.length ? 'Este shape só tem pontos. Aqui entram a área (AEP, UPA, imóvel) e as linhas (picadas, estradas).' : 'O shape está vazio: não tem nenhuma área desenhada.');
+  const semZona = desenho.some(c => !c.crs.geo && !c.crs.zona);
+  const geo = desenho.find(c => c.crs.geo);
+  const zona = zonaAtual || desenho.find(c => c.crs.zona)?.crs.zona || (geo && GEO.zonaDe(geo.feicoes[0].partes[0][0][0]));
+  const usar = desenho.map(c => ({ ...GEO.paraUtm(c, zona || +S.projeto.zonaUtm), papel: papelNoMapa(c) }));
+  // um polígono só, com nome que o app não conhece: é a área do projeto
+  const pol = usar.filter(c => c.tipo === 'poligono');
+  if (pol.length === 1 && pol[0].papel === 'outra' && !/FAIXA|PICADA/.test(abSem(pol[0].nome))) pol[0].papel = 'aep';
+  const camadas = [];
+  for (const c of usar) {
+    const aep = c.papel === 'aep', id = aep ? 'upa' : c.papel === 'outra' ? 'shape:' + c.nome : c.papel;
+    const [, nome, , cor] = AB_PAPEIS.find(x => x[0] === (aep ? 'upa' : c.papel));
+    let cam = camadas.find(x => x.id === id && x.tipo === c.tipo);
+    if (!cam) camadas.push(cam = { id, nome: aep ? 'AEP (área do projeto)' : c.papel === 'outra' ? c.nome : nome, tipo: c.tipo, cor, origem: 'shapefile', feicoes: [] });
+    for (const f of c.feicoes) {
+      // a mesma área em UTM e em graus, ou repetida em outra pasta, entra uma vez só
+      const b = GEO.limites([f]), igual = cam.feicoes.some(x => x.partes.length === f.partes.length && GEO.limites([x]).every((v, i) => Math.abs(v - b[i]) < 1));
+      if (!igual) cam.feicoes.push({ atrib: f.atrib, partes: f.partes });
+    }
+  }
+  return { camadas, zona: zona || +S.projeto.zonaUtm, semZona, pontos: cheias.length - desenho.length };
+}
+// Faixas das picadas, na ordem em que o shape já numera (campo FAIXA), para bater com a ficha de campo.
+function faixasDoShape(mapa) {
+  const cam = mapa.camadas.find(c => c.id === 'faixas'), normal = numerarFaixas(mapa, {}); if (!cam) return normal;
+  const acertos = lista => lista.filter(f => {
+    const az = f.azimute * Math.PI / 180, m = [f.e0 + f.comprimento / 2 * Math.sin(az), f.n0 + f.comprimento / 2 * Math.cos(az)];
+    const perto = cam.feicoes.map(x => { const p = x.partes[0], q = p[p.length - 1]; return { x, d: Math.hypot((p[0][0] + q[0]) / 2 - m[0], (p[0][1] + q[1]) / 2 - m[1]) }; }).sort((a, b) => a.d - b.d)[0];
+    return abNum(abAtrib(perto.x.atrib, 'FAIXA', 'NUM_FAIXA', 'COD_FAIXA')) === f.faixa;
+  }).length;
+  const inversa = numerarFaixas(mapa, { ordemInversa: true });
+  return acertos(inversa) > acertos(normal) ? inversa : normal;
+}
+async function importarShapeMapa(input) {
+  const lidas = GEO.lerShapefiles(await abLerArquivos(input));
+  if (!lidas.length) throw new Error('Não achei o arquivo .shp. Escolha o .zip do shape ou selecione juntos o .shp, o .dbf e o .prj.');
+  const centro = cams => { const l = GEO.limites((cams.find(c => c.id === 'upa') || cams[0]).feicoes); return [(l[0] + l[2]) / 2, (l[1] + l[3]) / 2]; };
+  let r = camadasDoShape(lidas, S.mapa?.zona), dist = 0;
+  if (S.mapa?.camadas?.length) { const a = centro(S.mapa.camadas), b = centro(r.camadas); dist = Math.hypot(a[0] - b[0], a[1] - b[1]) / 1000; }
+  const outraArea = !S.mapa?.camadas?.length || dist > 30;
+  if (outraArea) {
+    if (S.mapa && !confirm(`Este shape fica${dist ? ` a ${Math.round(dist)} km do` : ' fora do'} mapa atual (${S.mapa.nome}). Trocar o mapa e as faixas deste aparelho pelo mapa novo? Os dados já coletados (${resumoColeta(S)}) continuam aqui: faça o backup em Exportar antes de começar outra fazenda.`)) return;
+    r = camadasDoShape(lidas, null);
+  }
+  const nome = input.files[0].name.replace(/\.[^.]+$/, '');
+  const mapa = outraArea ? { tipo: 'pacote-mapa', versao: 1, nome, zona: r.zona, sul: true, camadas: r.camadas }
+    : { ...S.mapa, camadas: [...S.mapa.camadas.filter(c => !r.camadas.some(n => n.id === c.id)), ...r.camadas] };
+  S.mapa = mapa; await DB.salvarConfig('mapa', mapa); MAPA.vista = null; MAPA.img = null;
+  S.projeto.zonaUtm = mapa.zona || r.zona;
+  if (outraArea || r.camadas.some(c => c.id === 'faixas')) S.projeto.faixas = faixasDoShape(mapa);
+  await salvarProjeto();
+  const area = r.camadas.find(c => c.id === 'upa'), ha = area && area.feicoes.reduce((s, f) => s + GEO.areaFeicao(f), 0) / 10000;
+  mostrarAba('mapa');
+  avisar(`No mapa: ${r.camadas.map(c => c.nome).join(', ')}.${ha ? ` Área: ${br(ha, 2)} ha.` : ''}${r.camadas.some(c => c.id === 'faixas') ? ` ${S.projeto.faixas.length} faixas.` : ''}${r.pontos ? ' Os pontos não entram por aqui.' : ''}${r.semZona ? ` Sem o arquivo .prj, usei a zona UTM ${r.zona}: confira a posição.` : ''}`);
 }
 async function aplicarPacoteMapa(p) {
   if (p.tipo !== 'pacote-mapa') throw new Error('Arquivo não é um pacote de mapa.');
